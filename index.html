@@ -57,6 +57,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .send{width:56px;min-height:52px;border:0;border-radius:16px;background:var(--sun);color:#1b1400;display:grid;place-items:center}
 .send svg{width:24px;height:24px}
 .send:disabled{opacity:.5}
+.mic{width:52px;min-height:52px;border:1px solid var(--line);border-radius:16px;background:#0f1626;color:var(--ink);display:grid;place-items:center}
+.mic svg{width:24px;height:24px}
+.mic.on{background:var(--red);border-color:var(--red);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgb(224 68 90/.25)}}
+@media (prefers-reduced-motion:reduce){.mic.on{animation:none}}
 </style>
 </head>
 <body>
@@ -97,6 +102,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <div class="list" id="list" aria-live="polite"><p class="empty" id="empty">Loading… · Cargando…</p></div>
   <form class="compose" id="compose">
     <textarea id="text" rows="1" placeholder="Message · Mensaje"></textarea>
+    <button class="mic" id="micBtn" type="button" aria-label="Speak your message · Habla tu mensaje" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button class="send" id="sendBtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9z"/></svg></button>
   </form>
 </section>
@@ -290,8 +296,45 @@ const ta = $('text');
 ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; });
 ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches){ e.preventDefault(); $('compose').requestSubmit(); } });
 
+/* ---------- microphone: speak your message ---------- */
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const mic = $('micBtn');
+let rec = null;
+function micOff(){ mic.classList.remove('on'); ta.placeholder = 'Message · Mensaje'; }
+function stopMic(){ if (rec){ try { rec.stop(); } catch(e){} } }
+if (SR){
+  mic.hidden = false;
+  mic.onclick = () => {
+    if (rec){ stopMic(); return; }
+    rec = new SR();
+    rec.lang = me && me.lang === 'es' ? 'es-ES' : 'en-US';
+    rec.interimResults = true;
+    rec.continuous = false;            // stops by itself when you pause; tap again to add more
+    const base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
+    rec.onresult = e => {
+      let words = '';
+      for (let i = 0; i < e.results.length; i++) words += e.results[i][0].transcript;
+      ta.value = base + words;
+      ta.dispatchEvent(new Event('input'));
+    };
+    rec.onerror = e => {
+      if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+        ta.placeholder = 'Microphone blocked. Allow it in your browser settings.';
+        setTimeout(micOff, 4000);
+      }
+    };
+    rec.onend = () => { rec = null; micOff(); };
+    try {
+      rec.start();
+      mic.classList.add('on');
+      ta.placeholder = me && me.lang === 'es' ? 'Escuchando… habla ahora' : 'Listening… speak now';
+    } catch(e){ rec = null; micOff(); }
+  };
+}
+
 $('compose').onsubmit = async ev => {
   ev.preventDefault();
+  stopMic();
   const text = ta.value.trim();
   if (!text || !unlocked) return;
   ta.value = ''; ta.style.height = 'auto'; ta.focus();
