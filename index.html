@@ -137,6 +137,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .voice .bars{flex:1;height:26px;display:flex;align-items:center;gap:3px}
 .voice .bars span{flex:1;background:rgb(255 255 255/.45);border-radius:2px}
 .voice .bars span.on{background:#fff}
+.vtx .main{font-size:19px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
+.vtx .busy{font-size:14px;opacity:.8;font-style:italic;margin-top:6px}
 .voice .tm{font-size:14px;opacity:.85;font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
 /* bottom sheet + dialogs */
 .shade{position:absolute;inset:0;background:rgb(0 0 0/.55);display:flex;align-items:flex-end;justify-content:center;z-index:5}
@@ -409,6 +411,88 @@ const loadPhoto = id => loadMedia(id, 'photo');
 const fmtSec = t => Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
 const durOf = m => { const x = /\((\d+):(\d\d)\)/.exec(m.t || ''); return x ? (+x[1]) * 60 + (+x[2]) : 0; };
 let playing = null;  // { audio, btn }
+
+/* ---------- voice -> words (Whisper, runs right on the phone, free) ---------- */
+let asrP = null;
+function getASR(){
+  if (!asrP){
+    asrP = (async () => {
+      const T = await import('https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.8.1');
+      T.env.allowLocalModels = false;
+      const files = {};
+      return T.pipeline('automatic-speech-recognition', 'Xenova/whisper-base', {
+        dtype: 'q8', device: 'wasm',
+        progress_callback: p => {
+          if (p.status !== 'progress' || !p.total) return;
+          files[p.file] = [p.loaded, p.total];
+          let a = 0, b = 0; Object.values(files).forEach(([l, t]) => { a += l; b += t; });
+          if (b > 5e6) showNote((es() ? 'Preparando voz a texto (solo la primera vez): ' : 'Getting voice-to-text ready (first time only): ') + Math.round(100 * a / b) + '%');
+        }
+      });
+    })().catch(e => { asrP = null; throw e; });
+  }
+  return asrP;
+}
+async function toPCM(blob){
+  const AC = window.AudioContext || window.webkitAudioContext;
+  const ctx = new AC({ sampleRate: 16000 });
+  try {
+    const ab = await ctx.decodeAudioData(await blob.arrayBuffer());
+    if (ab.numberOfChannels < 2) return ab.getChannelData(0);
+    const a = ab.getChannelData(0), b = ab.getChannelData(1), out = new Float32Array(a.length);
+    for (let i = 0; i < a.length; i++) out[i] = (a[i] + b[i]) / 2;
+    return out;
+  } finally { try { ctx.close(); } catch(e){} }
+}
+let txBusy = Promise.resolve();
+function transcribe(blob, lang){
+  const job = txBusy.then(async () => {
+    const asr = await getASR();
+    const pcm = await toPCM(blob);
+    const out = await asr(pcm, { language: lang === 'es' ? 'spanish' : 'english', task: 'transcribe', chunk_length_s: 30, stride_length_s: 5 });
+    const n = $('note'); if (n && /voice-to-text|voz a texto/.test(n.textContent)) n.remove();
+    return String(out && out.text || '').trim();
+  });
+  txBusy = job.catch(() => {});
+  return job;
+}
+const VOICE_HEAD = /^🎤[^(]*\(\d+:\d\d\)(?::\s*)?/;
+const voiceWords = s => String(s || '').replace(VOICE_HEAD, '').trim();
+const voiceLang = m => m.n === 'Miryam' ? 'es' : 'en';
+function txCache(id, v){
+  const k = 'mb-tx-' + id;
+  if (v === undefined){ try { return JSON.parse(store.get(k) || 'null'); } catch(e){ return null; } }
+  store.set(k, JSON.stringify(v));
+}
+// Words of a voice message: { orig, tr } in the speaker's language and the other one
+function voiceText(m){
+  const o = voiceWords(m.t), t = voiceWords(m.r);
+  if (o) return { orig: o, tr: t };
+  const c = m.id && txCache(m.id);
+  return c ? { orig: c.t, tr: c.r } : null;
+}
+function fillVoiceText(box, m){
+  box.textContent = '';
+  if (m.transcribing){ const b = document.createElement('div'); b.className = 'busy'; b.textContent = es() ? '📝 Escribiendo las palabras…' : '📝 Writing out the words…'; box.append(b); return; }
+  const vt = voiceText(m); if (!vt || !vt.orig) return;
+  const mine = voiceLang(m) === me.lang;
+  const big = mine ? vt.orig : (vt.tr || vt.orig), small = mine ? vt.tr : vt.orig;
+  const a = document.createElement('div'); a.className = 'main'; a.textContent = big; box.append(a);
+  if (small && small !== big){ const b = document.createElement('div'); b.className = 'orig'; b.textContent = small; box.append(b); }
+}
+// Older voice messages without words: write them out when played, on this phone
+async function transcribeOld(m, box, url){
+  if (voiceText(m) || m.transcribing || !m.id) return;
+  m.transcribing = true; fillVoiceText(box, m);
+  try {
+    const blob = await (await fetch(url)).blob();
+    const words = await transcribe(blob, voiceLang(m));
+    let tr = '';
+    if (words){ try { tr = (await translate(words, voiceLang(m) === 'es' ? 'en' : 'es')).text; } catch(e){} }
+    txCache(m.id, { t: words, r: tr });
+  } catch(e){ /* leave it without words */ }
+  m.transcribing = false; fillVoiceText(box, m);
+}
 function voicePlayer(m){
   const wrap = document.createElement('div'); wrap.className = 'voice';
   const btn = document.createElement('button'); btn.type = 'button'; btn.textContent = '▶'; btn.setAttribute('aria-label', 'Play voice message');
@@ -418,6 +502,8 @@ function voicePlayer(m){
   const tm = document.createElement('span'); tm.className = 'tm'; const total = durOf(m); tm.textContent = fmtSec(total);
   wrap.append(btn, bars, tm);
   wrap.onclick = ev => ev.stopPropagation();
+  const box = document.createElement('div'); box.className = 'vtx';
+  fillVoiceText(box, m);
   btn.onclick = async () => {
     if (playing && playing.btn === btn){ if (playing.audio.paused){ playing.audio.play(); btn.textContent = '❚❚'; } else { playing.audio.pause(); btn.textContent = '▶'; } return; }
     if (playing){ playing.audio.pause(); playing.btn.textContent = '▶'; }
@@ -434,9 +520,11 @@ function voicePlayer(m){
       };
       a.onended = () => { btn.textContent = '▶'; tm.textContent = fmtSec(total); [...bars.children].forEach(x => x.classList.remove('on')); playing = null; };
       await a.play(); btn.textContent = '❚❚';
+      transcribeOld(m, box, url);
     } catch(e){ btn.textContent = '▶'; showNote(es() ? 'No se pudo reproducir este mensaje de voz.' : 'Couldn’t play this voice message.'); }
   };
-  return wrap;
+  const frag = document.createDocumentFragment(); frag.append(wrap, box);
+  return frag;
 }
 
 function shownText(m){
@@ -762,6 +850,7 @@ async function startRecording(){
     recSecs = Math.max(1, Math.round((Date.now() - recStart) / 1000));
     recBlob = new Blob(recChunks, { type: (recorder.mimeType || recType || 'audio/webm') });
     $('recPreview').src = URL.createObjectURL(recBlob);
+    recBlob.words = transcribe(recBlob, me.lang).catch(() => '');
     recUI('ready');
   };
   recorder.start(250);
@@ -785,9 +874,20 @@ $('recSend').onclick = async () => {
   const blob = recBlob; recBlob = null; recUI('off');
   const data = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
   const dur = fmtSec(recSecs);
-  const entry = append({ n: me.name, t: '🎤 Voice message (' + dur + ')', r: '🎤 Mensaje de voz (' + dur + ')', l: 'en', v: true, localAudio: URL.createObjectURL(blob), h: [], ts: Date.now(), pending: true });
+  const headEn = '🎤 Voice message (' + dur + ')', headEs = '🎤 Mensaje de voz (' + dur + ')';
+  const entry = append({ n: me.name, t: es() ? headEs : headEn, r: es() ? headEn : headEs, l: me.lang, v: true, localAudio: URL.createObjectURL(blob), h: [], ts: Date.now(), pending: true, transcribing: true });
   entry.audio = { data, type: blob.type || 'audio/webm' };
   toBottom();
+  // Wait for the words (up to 2 minutes), translate them, then send everything together
+  let words = '';
+  try { words = await Promise.race([blob.words || '', new Promise(ok => setTimeout(() => ok(''), 120000))]); } catch(e){}
+  if (words){
+    let tr = '';
+    try { tr = (await translate(words, me.lang === 'es' ? 'en' : 'es')).text; } catch(e){}
+    entry.m.t += ': ' + words;
+    if (tr) entry.m.r += ': ' + tr;
+  }
+  entry.m.transcribing = false;
   deliver(entry, null);
 };
 
