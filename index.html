@@ -47,6 +47,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .bar .r2{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:14px}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:999px;background:rgb(255 255 255/.16);color:#fff;border:0;font-size:14px;white-space:nowrap}
 .chip.count{background:var(--pink)}
+.flight{display:block;width:100%;margin-top:8px;border:0;border-radius:14px;background:linear-gradient(90deg,#ff6b8b,#f2b705);color:#1b1400;text-align:left;padding:8px 12px;cursor:pointer}
+.flight .t1{font-size:15px;font-weight:500}
+.flight .t2{font-size:24px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
+.flight .t3{font-size:14px;margin-top:2px;white-space:pre-line}
+.flight.small .t1,.flight.small .t3{display:none}.flight.small .t2{font-size:17px}
 .list{flex:1;overflow-y:auto;padding:14px 12px 8px;display:flex;flex-direction:column;gap:10px}
 .empty{margin:auto;color:var(--mut);text-align:center;max-width:300px}
 .msg{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--them);align-self:flex-start;position:relative;user-select:none;-webkit-user-select:none;cursor:pointer}
@@ -141,6 +146,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
       <span class="chip" id="clockES"></span>
       <button class="chip count" id="countBtn" type="button">💗 Our next date · Nuestra cita</button>
     </div>
+    <button class="flight" id="flight" type="button" hidden aria-label="Arrival countdown, tap to make smaller">
+      <div class="t1" id="fl1"></div>
+      <div class="t2" id="fl2"></div>
+      <div class="t3" id="fl3"></div>
+    </button>
   </div>
 
   <div class="list" id="list" aria-live="polite"><p class="empty" id="empty">Loading… · Cargando…</p></div>
@@ -195,6 +205,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxtHRr0sGREXEB4IpsuLieC2GiXMkjo_a_l2KvK2D7RscbRwVP37iq1XoP3wA8OnlKo/exec';
 
 const LOVE = ['❤️','😍','🥰','😘','😚','💋','💕','💖','💗','💓','💞','💘','💝','💌','👩‍❤️‍👨','👩‍❤️‍💋‍👨','👫','🌹','💐','🌷','💍','🫶','🤗','😊','😇','🥺','😢','😂','🙏','✨','🔥','🌙','☀️','☕','🥂','✈️','🏠','🎄','🎁','🇺🇸','🇪🇸','💙','💛','🧡','💜','😴','👋'];
+// Miryam lands in Green Bay: Wednesday Dec 23, 2026 at 12:30 AM Green Bay time (06:30 UTC)
+const FLIGHT_AT = Date.UTC(2026, 11, 23, 6, 30);
 const PEOPLE = { Bruce: { tz: 'America/Chicago', flag: '🇺🇸' }, Miryam: { tz: 'Europe/Madrid', flag: '🇪🇸' } };
 
 const $ = id => document.getElementById(id);
@@ -319,6 +331,28 @@ function tick(){
     : '💗 ' + (es() ? 'Nuestra próxima cita' : 'Set our next date');
 }
 setInterval(tick, 30000);
+
+function flightTick(){
+  const box = $('flight'); if (!me) return;
+  const left = FLIGHT_AT - Date.now();
+  const sp = es();
+  if (left < -7 * 86400000){ box.hidden = true; $('countBtn').hidden = false; return; }
+  box.hidden = false; $('countBtn').hidden = true;
+  const when = (tz, loc) => new Date(FLIGHT_AT).toLocaleString(loc, {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZone: tz});
+  $('fl3').textContent = '🇺🇸 Green Bay: ' + when('America/Chicago', sp ? 'es-ES' : 'en-US') + '\n🇪🇸 ' + (sp ? 'España' : 'Spain') + ': ' + when('Europe/Madrid', sp ? 'es-ES' : 'en-US');
+  if (left <= 0){
+    $('fl1').textContent = sp ? '✈️ ¡Llegaste!' : '✈️ She’s here!';
+    $('fl2').textContent = sp ? '¡Juntos por fin! ❤️' : 'Together at last! ❤️';
+    return;
+  }
+  const d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24, m = Math.floor(left / 60000) % 60, sec = Math.floor(left / 1000) % 60;
+  const p2 = n => String(n).padStart(2, '0');
+  $('fl1').textContent = me.name === 'Miryam' ? '✈️ Llegas a Green Bay en' : '✈️ Miryam lands in Green Bay in';
+  $('fl2').textContent = sp ? d + ' días ' + p2(h) + ' h ' + p2(m) + ' min ' + p2(sec) + ' s' : d + ' days ' + p2(h) + ' h ' + p2(m) + ' m ' + p2(sec) + ' s';
+}
+setInterval(flightTick, 1000);
+$('flight').onclick = () => { const b = $('flight'); b.classList.toggle('small'); store.set('mb-flight-small', b.classList.contains('small') ? '1' : ''); };
+if (store.get('mb-flight-small')) $('flight').classList.add('small');
 $('countBtn').onclick = () => { $('dateIn').value = meet; $('dateBox').hidden = false; };
 $('dateClose').onclick = () => { $('dateBox').hidden = true; };
 async function saveDate(d){
@@ -530,7 +564,7 @@ document.addEventListener('visibilitychange', () => {
 
 function openChat(){
   $('lock').hidden = true; $('chat').hidden = false;
-  lastDay = ''; tick(); poll();
+  lastDay = ''; tick(); flightTick(); poll();
   ta.placeholder = es() ? 'Mensaje…' : 'Message…';
 }
 
