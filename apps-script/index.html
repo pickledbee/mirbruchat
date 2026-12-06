@@ -35,6 +35,9 @@ select.field{flex:0 1 170px}
 .meta b{color:var(--ink)}
 .msg{font-size:19px;white-space:pre-wrap;overflow-wrap:anywhere}
 .tr{font-size:16px;color:var(--mut);margin-top:6px;padding-top:6px;border-top:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.pic{display:inline-flex;align-items:center;min-height:40px;margin-top:8px;padding:0 14px;border-radius:10px;background:var(--blue);color:#fff;text-decoration:none;font-size:15px}
+.hearts{margin-top:6px;font-size:14px;color:var(--mut)}
+.msg:empty{display:none}
 mark{background:var(--sun);color:#1b1400;border-radius:3px;padding:0 2px}
 .out{margin-top:10px;background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:10px;min-height:40px;padding:0 14px}
 </style>
@@ -135,6 +138,11 @@ function show(res){
     const msg = document.createElement('div'); msg.className = 'msg'; fillHighlighted(msg, m.t);
     card.append(meta, msg);
     if (m.r){ const tr = document.createElement('div'); tr.className = 'tr'; fillHighlighted(tr, m.r); card.append(tr); }
+    if (m.photoUrl && m.photoUrl.indexOf('https://') === 0){
+      const a = document.createElement('a'); a.href = m.photoUrl; a.target = '_blank'; a.rel = 'noopener';
+      a.className = 'pic'; a.textContent = '📷 Open photo · Ver foto'; card.append(a);
+    }
+    if (m.h && m.h.length){ const h = document.createElement('div'); h.className = 'hearts'; h.textContent = '❤️ ' + m.h.join(', '); card.append(h); }
     list.append(card);
   });
 }

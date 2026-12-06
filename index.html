@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#2f63d6">
 <title>MirBru Chat</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#0d1320;--card:#151d2e;--ink:#eef2fa;--mut:#9aa5bd;--blue:#2f63d6;--sun:#f2b705;--red:#e0445a;--line:#26324a;--me:#2f63d6;--them:#222c42}
+:root{--bg:#0d1320;--card:#151d2e;--ink:#eef2fa;--mut:#9aa5bd;--blue:#2f63d6;--sun:#f2b705;--red:#e0445a;--pink:#ff6b8b;--line:#26324a;--me:#2f63d6;--them:#222c42}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 Rubik,system-ui,sans-serif;overflow:hidden}
@@ -16,6 +17,7 @@ button,input{font:inherit}
 button{cursor:pointer}
 button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
 [hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 
 /* ----- lock screen ----- */
 .lock{height:100%;overflow:auto;display:grid;place-items:center;padding:24px 16px;background:radial-gradient(circle at 50% 0,#1d3c86 0,var(--bg) 60%)}
@@ -35,33 +37,39 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .err{color:#ff8a9a;font-size:16px;margin:12px 0 0;min-height:1.2em}
 
 /* ----- chat screen ----- */
-.chat{height:100%;display:flex;flex-direction:column}
-.bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--blue);color:#fff}
+.chat{height:100%;display:flex;flex-direction:column;position:relative}
+.bar{background:var(--blue);color:#fff;padding:8px 12px 8px}
+.bar .r1{display:flex;align-items:center;gap:10px}
 .bar h2{margin:0;font-size:21px;font-weight:800;flex:1}
-.bar .dot{width:10px;height:10px;border-radius:50%;background:#7CFC9A}
+.bar .dot{width:10px;height:10px;border-radius:50%;background:#7CFC9A;flex:none}
 .bar .dot.off{background:#ffb0b0}
-.bar button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font-size:15px}
+.bar .lockb{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font-size:15px}
+.bar .r2{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:14px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:999px;background:rgb(255 255 255/.16);color:#fff;border:0;font-size:14px;white-space:nowrap}
+.chip.count{background:var(--pink)}
 .list{flex:1;overflow-y:auto;padding:14px 12px 8px;display:flex;flex-direction:column;gap:10px}
 .empty{margin:auto;color:var(--mut);text-align:center;max-width:300px}
-.msg{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--them);align-self:flex-start}
+.msg{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--them);align-self:flex-start;position:relative;user-select:none;-webkit-user-select:none;cursor:pointer}
 .msg.me{background:var(--me);align-self:flex-end;border-bottom-right-radius:6px}
 .msg.them{border-bottom-left-radius:6px}
 .msg .main{font-size:20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg.big{background:transparent;padding:2px 4px}
+.msg.big .main{font-size:46px;line-height:1.15}
 .msg .orig{font-size:15px;opacity:.75;margin-top:6px;padding-top:6px;border-top:1px solid rgb(255 255 255/.18);white-space:pre-wrap;overflow-wrap:anywhere}
-.msg .meta{font-size:13px;opacity:.7;margin-top:4px;display:flex;gap:8px;align-items:center}
-.msg .meta button{border:0;background:transparent;color:inherit;padding:2px 4px;font-size:15px;opacity:.9}
+.msg .meta{font-size:13px;opacity:.75;margin-top:4px}
+.msg.big .meta{text-align:right}
+.msg.them.big .meta{text-align:left}
 .msg.pending{opacity:.6}
+.msg.deleted .main{font-style:italic;opacity:.7;font-size:16px}
+.msg .photo{display:block;width:240px;max-width:100%;aspect-ratio:4/3;border-radius:12px;background:#0f1626;object-fit:cover;margin:2px 0 6px}
+.msg .photo.loaded{aspect-ratio:auto;height:auto;max-height:340px;object-fit:contain}
+.msg .hearts{position:absolute;bottom:-12px;font-size:13px;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:1px 7px;white-space:nowrap}
+.msg.me .hearts{left:-6px}.msg.them .hearts{right:-6px}
+.msg.hashearts{margin-bottom:10px}
+.seen{font-size:13px;color:var(--mut);align-self:flex-end;margin-top:-4px}
 .day{align-self:center;font-size:13px;color:var(--mut);background:var(--card);padding:3px 12px;border-radius:999px}
-.compose{display:flex;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
-.compose textarea{flex:1;resize:none;min-height:52px;max-height:140px;border-radius:16px;border:1px solid var(--line);background:#0f1626;color:var(--ink);padding:13px 14px;font:18px/1.4 Rubik,system-ui,sans-serif}
-.send{width:56px;min-height:52px;border:0;border-radius:16px;background:var(--sun);color:#1b1400;display:grid;place-items:center}
-.send svg{width:24px;height:24px}
-.send:disabled{opacity:.5}
-.mic{width:52px;min-height:52px;border:1px solid var(--line);border-radius:16px;background:#0f1626;color:var(--ink);display:grid;place-items:center}
-.mic svg{width:24px;height:24px}
-.mic.on{background:var(--red);border-color:var(--red);color:#fff;animation:pulse 1.2s infinite}
-@keyframes pulse{50%{box-shadow:0 0 0 8px rgb(224 68 90/.25)}}
-@media (prefers-reduced-motion:reduce){.mic.on{animation:none}}
+@keyframes pop{0%{transform:scale(.2);opacity:0}40%{transform:scale(1.4);opacity:1}100%{transform:scale(1);opacity:0}}
+.burst{position:absolute;inset:0;display:grid;place-items:center;font-size:54px;pointer-events:none;animation:pop .8s ease-out forwards}
 </style>
 </head>
 <body>
@@ -71,21 +79,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <form class="box" id="lockForm" autocomplete="off">
     <h1>MirBru Chat</h1>
     <p id="lockSub">Private room · Sala privada</p>
-
     <span class="lbl">Who are you? · ¿Quién eres?</span>
     <div class="who">
       <button type="button" data-name="Bruce" data-lang="en">Bruce<small>English</small></button>
       <button type="button" data-name="Miryam" data-lang="es">Miryam<small>Español</small></button>
     </div>
-
     <label class="lbl" for="pw">Room password · Contraseña de la sala</label>
     <input class="field" id="pw" type="password" autocomplete="current-password">
-
     <div id="pw2Wrap" hidden>
       <label class="lbl" for="pw2">Type it again · Escríbela otra vez</label>
       <input class="field" id="pw2" type="password" autocomplete="new-password">
     </div>
-
     <label class="check"><input type="checkbox" id="remember" checked> Remember on this phone · Recordar en este teléfono</label>
     <button class="go" id="goBtn" type="submit">Enter · Entrar</button>
     <p class="err" id="err"></p>
@@ -93,26 +97,105 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 </section>
 
 <!-- ================= CHAT SCREEN ================= -->
+<style>
+.tray{background:var(--card);border-top:1px solid var(--line)}
+.emojis{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:2px;padding:8px;max-height:200px;overflow-y:auto}
+.emojis button{min-height:44px;border:0;background:transparent;font-size:28px;border-radius:10px}
+.emojis button:active{background:var(--line)}
+.preview{display:flex;align-items:center;gap:12px;padding:8px 12px}
+.preview img{width:64px;height:64px;object-fit:cover;border-radius:10px}
+.preview span{flex:1;color:var(--mut);font-size:15px}
+.preview button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink)}
+.compose{display:flex;gap:6px;align-items:flex-end;padding:8px 8px calc(8px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+.compose textarea{flex:1;resize:none;min-height:50px;max-height:140px;border-radius:16px;border:1px solid var(--line);background:#0f1626;color:var(--ink);padding:12px 12px;font:18px/1.4 Rubik,system-ui,sans-serif}
+.ib{width:44px;min-height:50px;border:1px solid var(--line);border-radius:14px;background:#0f1626;color:var(--ink);display:grid;place-items:center;flex:none;font-size:22px;padding:0}
+.ib svg{width:22px;height:22px}
+.ib.on{border-color:var(--sun)}
+.mic.on{background:var(--red);border-color:var(--red);color:#fff;animation:pulse 1.2s infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 8px rgb(224 68 90/.25)}}
+.send{width:52px;min-height:50px;border:0;border-radius:14px;background:var(--sun);color:#1b1400;display:grid;place-items:center;flex:none}
+.send svg{width:24px;height:24px}
+/* bottom sheet + dialogs */
+.shade{position:absolute;inset:0;background:rgb(0 0 0/.55);display:flex;align-items:flex-end;justify-content:center;z-index:5}
+.sheet{width:100%;max-width:520px;background:var(--card);border-radius:20px 20px 0 0;padding:10px 12px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px}
+.sheet .quote{color:var(--mut);font-size:15px;padding:6px 6px 2px;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.sheet button,.sheet input{min-height:52px;border-radius:14px;border:1px solid var(--line);background:#0f1626;color:var(--ink);font-size:18px;text-align:left;padding:0 16px}
+.sheet .danger{color:#ff8a9a}
+.sheet .danger.sure{background:var(--red);color:#fff;border-color:var(--red)}
+.sheet .row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.sheet .row button{text-align:center}
+.sheet h3{margin:4px 6px;font-size:18px}
+.viewer{position:absolute;inset:0;background:#000;z-index:6;display:grid;place-items:center}
+.viewer img{max-width:100%;max-height:100%;object-fit:contain}
+.viewer button{position:absolute;top:12px;right:12px;min-height:44px;padding:0 16px;border-radius:12px;border:0;background:rgb(255 255 255/.2);color:#fff;font-size:17px}
+</style>
 <section class="chat" id="chat" hidden>
   <div class="bar">
-    <span class="dot" id="dot" title="Connection"></span>
-    <h2>MirBru Chat</h2>
-    <button id="lockBtn" type="button">Lock · Bloquear</button>
+    <div class="r1">
+      <span class="dot" id="dot" title="Connection"></span>
+      <h2>MirBru Chat</h2>
+      <button class="lockb" id="lockBtn" type="button">Lock · Bloquear</button>
+    </div>
+    <div class="r2">
+      <span class="chip" id="clockUS"></span>
+      <span class="chip" id="clockES"></span>
+      <button class="chip count" id="countBtn" type="button">💗 Our next date · Nuestra cita</button>
+    </div>
   </div>
+
   <div class="list" id="list" aria-live="polite"><p class="empty" id="empty">Loading… · Cargando…</p></div>
+
+  <div class="tray">
+    <div class="emojis" id="emojis" hidden></div>
+    <div class="preview" id="preview" hidden>
+      <img id="prevImg" alt="Photo to send">
+      <span>Photo ready. Add words or just send. · Foto lista.</span>
+      <button type="button" id="prevX">Remove</button>
+    </div>
+  </div>
   <form class="compose" id="compose">
-    <textarea id="text" rows="1" placeholder="Message · Mensaje"></textarea>
-    <button class="mic" id="micBtn" type="button" aria-label="Speak your message · Habla tu mensaje" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
+    <button class="ib" id="emojiBtn" type="button" aria-label="Love emojis">💗</button>
+    <button class="ib" id="photoBtn" type="button" aria-label="Send a photo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="15" rx="3"/><circle cx="12" cy="12.5" r="3.5"/><path d="M8 5l1.5-2h5L16 5"/></svg></button>
+    <input type="file" id="file" accept="image/*" hidden>
+    <textarea id="text" rows="1" placeholder="Message…"></textarea>
+    <button class="ib mic" id="micBtn" type="button" aria-label="Speak your message" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button>
     <button class="send" id="sendBtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9z"/></svg></button>
   </form>
+
+  <!-- message menu -->
+  <div class="shade" id="menu" hidden>
+    <div class="sheet" role="dialog" aria-label="Message options">
+      <div class="quote" id="menuQuote"></div>
+      <button type="button" id="mHeart">❤️ Heart · Corazón</button>
+      <button type="button" id="mListen">🔊 Listen · Escuchar</button>
+      <button type="button" id="mCopy">📋 Copy · Copiar</button>
+      <button type="button" class="danger" id="mDelete">🗑️ Delete · Borrar</button>
+      <button type="button" id="mClose">Close · Cerrar</button>
+    </div>
+  </div>
+
+  <!-- next date -->
+  <div class="shade" id="dateBox" hidden>
+    <div class="sheet" role="dialog" aria-label="Next time together">
+      <h3>When will we be together? · ¿Cuándo nos vemos?</h3>
+      <input type="date" id="dateIn">
+      <div class="row"><button type="button" id="dateSave">Save · Guardar</button><button type="button" id="dateClear">Clear · Borrar</button></div>
+      <button type="button" id="dateClose">Close · Cerrar</button>
+    </div>
+  </div>
+
+  <div class="viewer" id="viewer" hidden><img id="viewImg" alt="Photo"><button type="button" id="viewX">Close ✕</button></div>
 </section>
 
 <script>
 {
 /* ======================================================================
-   PASTE YOUR APPS SCRIPT WEB APP URL BETWEEN THE QUOTES ON THE NEXT LINE
+   YOUR APPS SCRIPT WEB APP URL
    ====================================================================== */
 const SCRIPT_URL = 'https://script.google.com/macros/s/AKfycbxtHRr0sGREXEB4IpsuLieC2GiXMkjo_a_l2KvK2D7RscbRwVP37iq1XoP3wA8OnlKo/exec';
+
+const LOVE = ['❤️','😍','🥰','😘','😚','💋','💕','💖','💗','💓','💞','💘','💝','💌','👩‍❤️‍👨','👩‍❤️‍💋‍👨','👫','🌹','💐','🌷','💍','🫶','🤗','😊','😇','🥺','😢','😂','🙏','✨','🔥','🌙','☀️','☕','🥂','✈️','🏠','🎄','🎁','🇺🇸','🇪🇸','💙','💛','🧡','💜','😴','👋'];
+const PEOPLE = { Bruce: { tz: 'America/Chicago', flag: '🇺🇸' }, Miryam: { tz: 'Europe/Madrid', flag: '🇪🇸' } };
 
 const $ = id => document.getElementById(id);
 const enc = new TextEncoder();
@@ -122,13 +205,15 @@ const store = {
   set(k,v){try{localStorage.setItem(k,v)}catch(e){}},
   del(k){try{localStorage.removeItem(k)}catch(e){}}
 };
+const es = () => me && me.lang === 'es';
 
-let me = null, unlocked = null, token = '', lastId = 0, pollTimer = null, roomReady = true, busy = false;
-const shown = new Set();
+let me = null, unlocked = false, token = '', lastId = 0, rev = -1, pollTimer = null, roomReady = true, busy = false;
+let sending = 0, unread = 0, seenMap = {}, meet = '', lastDay = '', pendingPhoto = null;
+const msgs = new Map();      // id -> { m, el }
+const photos = new Map();    // id -> Promise<objectURL>
 
-/* ---------- talking to Apps Script ---------- */
+/* ---------- server ---------- */
 async function api(body){
-  if (SCRIPT_URL.indexOf('https://script.google.com/') !== 0) throw new Error('setup');
   const r = await fetch(SCRIPT_URL, {method:'POST', body: JSON.stringify(body)});
   return r.json();
 }
@@ -137,27 +222,24 @@ async function api(body){
 const b64 = u8 => { let s=''; u8.forEach(b=>s+=String.fromCharCode(b)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const hex = u8 => Array.from(u8, b => b.toString(16).padStart(2,'0')).join('');
-
 async function deriveFromPassword(pw){
   const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:SALT, iterations:250000, hash:'SHA-256'}, base, 512);
-  return new Uint8Array(bits);
+  return new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', salt:SALT, iterations:250000, hash:'SHA-256'}, base, 512));
 }
-async function useSecret(u8){
-  token = hex(u8.slice(32,64)); // proves the password to the server
-  unlocked = true;
-}
+function useSecret(u8){ token = hex(u8.slice(32,64)); unlocked = true; }
+
 /* ---------- translation (Google Translate) ---------- */
 async function translate(text, to){
   const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=auto&tl=' + to + '&q=' + encodeURIComponent(text);
-  const r = await fetch(u); const j = await r.json();
+  const j = await (await fetch(u)).json();
   return { text: (j[0] || []).map(p => p[0]).join(''), from: j[2] || '' };
 }
+const emojiOnly = s => !!s && !/[\p{L}\p{N}]/u.test(s) && /\p{Extended_Pictographic}/u.test(s) && [...s.replace(/\s/g,'')].length <= 12;
 async function translateForSend(text){
-  // Try toward the other person's language, then flip if it was already in that language
+  if (!text || emojiOnly(text)) return { lang: me.lang, r: '' };
   const other = me.lang === 'en' ? 'es' : 'en';
   let t = await translate(text, other);
-  let lang = t.from && t.from.startsWith(other) ? other : me.lang;
+  const lang = t.from && t.from.startsWith(other) ? other : me.lang;
   if (lang === other) t = await translate(text, me.lang);
   return { lang, r: t.text };
 }
@@ -171,8 +253,7 @@ function pickWho(name){
 }
 whoBtns.forEach(b => b.onclick = () => { pickWho(b.dataset.name); store.set('mb-who', b.dataset.name); });
 if (store.get('mb-who')) pickWho(store.get('mb-who'));
-
-function setErr(s){ $('err').textContent = s; }
+const setErr = s => { $('err').textContent = s; };
 
 async function loadStatus(){
   try {
@@ -183,9 +264,7 @@ async function loadStatus(){
       $('lockSub').textContent = 'First time: make the room password · Primera vez: crea la contraseña';
       $('goBtn').textContent = 'Create room · Crear sala';
     }
-  } catch(e){
-    setErr(e.message === 'setup' ? 'Setup needed.' : 'Can’t reach the server. Check your internet. · Sin conexión.');
-  }
+  } catch(e){ setErr('Can’t reach the server. Check your internet. · Sin conexión.'); }
 }
 
 $('lockForm').onsubmit = async ev => {
@@ -199,85 +278,227 @@ $('lockForm').onsubmit = async ev => {
   busy = true; $('goBtn').disabled = true; $('goBtn').textContent = 'Opening… · Abriendo…';
   try {
     const secret = await deriveFromPassword(pw);
-    await useSecret(secret);
+    useSecret(secret);
     const res = await api({action: roomReady ? 'check' : 'create', token});
     if (!res.ok){
+      unlocked = false;
       setErr(res.error === 'wrong_password' ? 'Wrong password. · Contraseña incorrecta.' : res.error === 'already_created' ? 'Room already exists. Reload and enter its password.' : 'Something went wrong: ' + res.error);
       return;
     }
     if ($('remember').checked) store.set('mb-secret', b64(secret)); else store.del('mb-secret');
     $('pw').value = ''; $('pw2').value = '';
     openChat();
-  } catch(e){
-    setErr('Can’t reach the server. · Sin conexión.');
-  } finally {
+  } catch(e){ setErr('Can’t reach the server. · Sin conexión.'); }
+  finally {
     busy = false; $('goBtn').disabled = false;
     $('goBtn').textContent = roomReady ? 'Enter · Entrar' : 'Create room · Crear sala';
   }
 };
 
 $('lockBtn').onclick = () => {
-  store.del('mb-secret'); unlocked = null; token = ''; lastId = 0; shown.clear();
+  store.del('mb-secret'); unlocked = false; token = ''; lastId = 0; rev = -1; msgs.clear(); lastDay = '';
   clearTimeout(pollTimer);
   $('list').innerHTML = '<p class="empty" id="empty">Loading… · Cargando…</p>';
   $('chat').hidden = true; $('lock').hidden = false; roomReady = true;
   $('pw2Wrap').hidden = true; $('goBtn').textContent = 'Enter · Entrar';
 };
 
-/* ---------- chat ---------- */
+/* ---------- header: clocks + countdown ---------- */
+function tick(){
+  const t = tz => new Date().toLocaleTimeString(es() ? 'es-ES' : 'en-US', {hour:'numeric', minute:'2-digit', timeZone: tz});
+  $('clockUS').textContent = '🇺🇸 Bruce ' + t(PEOPLE.Bruce.tz);
+  $('clockES').textContent = '🇪🇸 Miryam ' + t(PEOPLE.Miryam.tz);
+  const b = $('countBtn');
+  if (!meet){ b.textContent = '💗 ' + (es() ? 'Nuestra próxima cita' : 'Set our next date'); return; }
+  const [y,mo,d] = meet.split('-').map(Number);
+  const now = new Date(); const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+  const days = Math.round((new Date(y, mo-1, d) - today) / 86400000);
+  b.textContent = days > 1 ? '💗 ' + days + (es() ? ' días para vernos' : ' days until we’re together')
+    : days === 1 ? (es() ? '💗 ¡Mañana nos vemos!' : '💗 Together tomorrow!')
+    : days === 0 ? (es() ? '💗 ¡Hoy nos vemos!' : '💗 Together today!')
+    : '💗 ' + (es() ? 'Nuestra próxima cita' : 'Set our next date');
+}
+setInterval(tick, 30000);
+$('countBtn').onclick = () => { $('dateIn').value = meet; $('dateBox').hidden = false; };
+$('dateClose').onclick = () => { $('dateBox').hidden = true; };
+async function saveDate(d){
+  meet = d; tick(); $('dateBox').hidden = true;
+  try { await api({action:'setDate', token, date:d}); } catch(e){}
+}
+$('dateSave').onclick = () => { if ($('dateIn').value) saveDate($('dateIn').value); };
+$('dateClear').onclick = () => saveDate('');
+
+/* ---------- drawing messages ---------- */
 const fmtTime = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
-const fmtDay = d => d.toLocaleDateString(me.lang === 'es' ? 'es-ES' : 'en-US', {weekday:'long', month:'long', day:'numeric'});
-let lastDay = '';
+const fmtDay = d => d.toLocaleDateString(es() ? 'es-ES' : 'en-US', {weekday:'long', month:'long', day:'numeric'});
 
 function speak(text, lang){
   try { const u = new SpeechSynthesisUtterance(text); u.lang = lang === 'es' ? 'es-ES' : 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e){}
 }
 
-function addMessage(m, pendingEl){
-  const list = $('list');
-  const e = $('empty'); if (e) e.remove();
-  const when = new Date(m.ts || Date.now());
-  const day = fmtDay(when);
-  if (day !== lastDay && !pendingEl){ lastDay = day; const d = document.createElement('div'); d.className='day'; d.textContent = day; list.append(d); }
-
-  const el = pendingEl || document.createElement('div');
-  el.className = 'msg ' + (m.n === me.name ? 'me' : 'them') + (m.pending ? ' pending' : '');
-  el.textContent = '';
-  // Show each person their own language big, the original small underneath
-  const mine = m.l === me.lang;
-  const bigText = mine ? m.t : (m.r || m.t);
-  const smallText = mine ? m.r : m.t;
-  const bigLang = mine ? m.l : me.lang;
-  const main = document.createElement('div'); main.className = 'main'; main.textContent = bigText; el.append(main);
-  if (smallText && smallText !== bigText){ const o = document.createElement('div'); o.className = 'orig'; o.textContent = smallText; el.append(o); }
-  const meta = document.createElement('div'); meta.className = 'meta';
-  const who = document.createElement('span'); who.textContent = (m.n === me.name ? '' : m.n + ' · ') + (m.pending ? 'Sending… · Enviando…' : fmtTime(when));
-  const sp = document.createElement('button'); sp.type = 'button'; sp.textContent = '🔊'; sp.setAttribute('aria-label','Listen'); sp.onclick = () => speak(bigText, bigLang);
-  meta.append(who, sp); el.append(meta);
-  if (!pendingEl) list.append(el);
-  return el;
+function loadPhoto(id){
+  if (!photos.has(id)){
+    photos.set(id, api({action:'photo', token, id}).then(res => {
+      if (!res.ok) throw new Error(res.error);
+      return URL.createObjectURL(new Blob([unb64(res.data)], {type: res.type}));
+    }).catch(e => { photos.delete(id); throw e; }));
+  }
+  return photos.get(id);
 }
 
-const nearBottom = () => { const l = $('list'); return l.scrollHeight - l.scrollTop - l.clientHeight < 120; };
+function shownText(m){
+  const mine = m.l === me.lang;
+  return { big: mine ? m.t : (m.r || m.t), small: mine ? m.r : m.t, lang: mine ? m.l : me.lang };
+}
+
+function draw(entry){
+  const { m, el } = entry;
+  el.textContent = '';
+  const big = !m.del && !m.p && emojiOnly(m.t);
+  el.className = 'msg ' + (m.n === me.name ? 'me' : 'them') + (m.pending ? ' pending' : '') + (m.del ? ' deleted' : '') + (big ? ' big' : '') + (m.h && m.h.length && !m.del ? ' hashearts' : '');
+  if (m.del){
+    const d = document.createElement('div'); d.className = 'main'; d.textContent = es() ? 'Mensaje borrado' : 'Message deleted'; el.append(d);
+  } else {
+    if (m.p){
+      const img = document.createElement('img'); img.className = 'photo'; img.alt = 'Photo';
+      if (m.localUrl){ img.src = m.localUrl; img.classList.add('loaded'); }
+      else if (m.id) loadPhoto(m.id).then(u => { img.src = u; img.classList.add('loaded'); }).catch(() => { img.alt = 'Photo didn’t load'; });
+      img.onclick = ev => { ev.stopPropagation(); if (img.src){ $('viewImg').src = img.src; $('viewer').hidden = false; } };
+      el.append(img);
+    }
+    const s = shownText(m);
+    if (s.big){ const main = document.createElement('div'); main.className = 'main'; main.textContent = s.big; el.append(main); }
+    if (s.small && s.small !== s.big){ const o = document.createElement('div'); o.className = 'orig'; o.textContent = s.small; el.append(o); }
+  }
+  const meta = document.createElement('div'); meta.className = 'meta';
+  meta.textContent = (m.n === me.name ? '' : m.n + ' · ') + (m.pending ? (es() ? 'Enviando…' : 'Sending…') : m.failed ? (es() ? 'No enviado. Toca para reintentar' : 'Not sent. Tap to retry') : fmtTime(new Date(m.ts)));
+  el.append(meta);
+  if (!m.del && m.h && m.h.length){
+    const h = document.createElement('span'); h.className = 'hearts';
+    h.textContent = '❤️' + (m.h.length > 1 ? ' ' + m.h.length : '');
+    h.title = m.h.join(', '); el.append(h);
+  }
+}
+
+function append(m){
+  const list = $('list');
+  const e = $('empty'); if (e) e.remove();
+  const day = fmtDay(new Date(m.ts));
+  if (day !== lastDay){ lastDay = day; const d = document.createElement('div'); d.className = 'day'; d.textContent = day; list.append(d); }
+  const el = document.createElement('div');
+  el.tabIndex = 0;
+  const entry = { m, el };
+  bindTaps(entry);
+  draw(entry);
+  list.append(el);
+  return entry;
+}
+
+function fromServer(it){
+  return { id: it.id, n: it.n, t: it.t, l: it.l, r: it.r, p: it.p, h: it.h || [], del: it.del, ts: it.at ? Date.parse(it.at) : Date.now() };
+}
+
+function updateSeen(){
+  document.querySelectorAll('.seen').forEach(x => x.remove());
+  const other = me.name === 'Bruce' ? 'Miryam' : 'Bruce';
+  let mine = null;
+  msgs.forEach(en => { if (en.m.n === me.name && !en.m.del && (!mine || en.m.id > mine.m.id)) mine = en; });
+  if (mine && (seenMap[other] || 0) >= mine.m.id){
+    const s = document.createElement('div'); s.className = 'seen'; s.textContent = es() ? 'Visto ✓✓' : 'Seen ✓✓';
+    mine.el.after(s);
+  }
+}
+
+/* ---------- tap = menu, double tap = heart ---------- */
+let menuFor = null, tapTimer = null, lastTap = { el: null, t: 0 };
+function bindTaps(entry){
+  const open = () => {
+    const { m } = entry;
+    if (m.failed){ retry(entry); return; }
+    if (m.pending || !m.id) return;
+    menuFor = entry;
+    $('menuQuote').textContent = m.del ? (es() ? 'Mensaje borrado' : 'Message deleted') : (m.p && !m.t ? '📷' : shownText(m).big);
+    const hearted = (m.h || []).includes(me.name);
+    $('mHeart').textContent = hearted ? (es() ? '💔 Quitar corazón' : '💔 Remove heart') : '❤️ Heart · Corazón';
+    $('mHeart').hidden = m.del; $('mListen').hidden = m.del || !m.t; $('mCopy').hidden = m.del || !m.t;
+    $('mDelete').hidden = m.del || m.n !== me.name;
+    $('mDelete').classList.remove('sure'); $('mDelete').textContent = '🗑️ Delete · Borrar';
+    $('menu').hidden = false;
+  };
+  entry.el.addEventListener('click', () => {
+    const now = Date.now();
+    if (lastTap.el === entry.el && now - lastTap.t < 320){ clearTimeout(tapTimer); lastTap = { el:null, t:0 }; if (entry.m.id && !entry.m.del) toggleHeart(entry, true); return; }
+    lastTap = { el: entry.el, t: now };
+    clearTimeout(tapTimer); tapTimer = setTimeout(open, 320);
+  });
+  entry.el.addEventListener('keydown', e => { if (e.key === 'Enter') open(); });
+}
+const closeMenu = () => { $('menu').hidden = true; menuFor = null; };
+$('mClose').onclick = closeMenu;
+$('menu').onclick = e => { if (e.target === $('menu')) closeMenu(); };
+$('mListen').onclick = () => { if (menuFor){ const s = shownText(menuFor.m); speak(s.big, s.lang); } closeMenu(); };
+$('mCopy').onclick = async () => { if (menuFor){ try { await navigator.clipboard.writeText(shownText(menuFor.m).big); } catch(e){} } closeMenu(); };
+$('mHeart').onclick = () => { if (menuFor) toggleHeart(menuFor, false); closeMenu(); };
+$('mDelete').onclick = async () => {
+  const b = $('mDelete');
+  if (!b.classList.contains('sure')){ b.classList.add('sure'); b.textContent = es() ? '🗑️ Toca otra vez para borrar' : '🗑️ Tap again to delete'; return; }
+  const entry = menuFor; closeMenu();
+  if (!entry) return;
+  const before = { ...entry.m };
+  entry.m.del = true; draw(entry); updateSeen();
+  try { const r = await api({action:'delete', token, id: entry.m.id, n: me.name}); if (!r.ok) throw 0; }
+  catch(e){ entry.m = before; draw(entry); alertLine(es() ? 'No se pudo borrar. Inténtalo otra vez.' : 'Couldn’t delete. Try again.'); }
+};
+function alertLine(s){ const t = $('text'); const p = t.placeholder; t.placeholder = s; setTimeout(() => t.placeholder = p, 4000); }
+
+async function toggleHeart(entry, burst){
+  const m = entry.m; const had = (m.h || []).includes(me.name);
+  m.h = had ? m.h.filter(x => x !== me.name) : [...(m.h || []), me.name];
+  draw(entry);
+  if (burst && !had){ const b = document.createElement('div'); b.className = 'burst'; b.textContent = '❤️'; entry.el.append(b); setTimeout(() => b.remove(), 900); }
+  try { const r = await api({action:'heart', token, id: m.id, n: me.name}); if (r.ok){ m.h = r.hearts; draw(entry); } } catch(e){}
+}
+
+$('viewX').onclick = () => { $('viewer').hidden = true; };
+$('viewer').onclick = e => { if (e.target === $('viewer')) $('viewer').hidden = true; };
+
+/* ---------- checking for new messages ---------- */
+const nearBottom = () => { const l = $('list'); return l.scrollHeight - l.scrollTop - l.clientHeight < 150; };
 const toBottom = () => { const l = $('list'); l.scrollTop = l.scrollHeight; };
 
 async function poll(){
   clearTimeout(pollTimer);
   if (!unlocked) return;
+  if (sending > 0){ pollTimer = setTimeout(poll, 800); return; }
   try {
-    const res = await api({action:'list', token, after:lastId});
+    const res = await api({action:'list', token, after:lastId, rev, n: me.name, seen: document.hidden ? 0 : lastId});
     $('dot').classList.remove('off');
-    if (!res.ok){ if (res.error === 'wrong_password' || res.error === 'no_room') { $('lockBtn').click(); setErr('Please enter the password again. · Escribe la contraseña otra vez.'); } return; }
-    const stick = nearBottom() || lastId === 0;
+    if (!res.ok){ if (res.error === 'wrong_password' || res.error === 'no_room'){ $('lockBtn').click(); setErr('Please enter the password again. · Escribe la contraseña otra vez.'); } return; }
+    const first = lastId === 0;
+    const stick = nearBottom() || first;
+    let fresh = 0;
     for (const it of res.items){
       lastId = Math.max(lastId, it.id);
-      if (shown.has(it.id)) continue;
-      shown.add(it.id);
-      const m = { n: it.n, t: it.t, l: it.l, r: it.r, ts: it.at ? Date.parse(it.at) : Date.now() };
-      if (!m.r && m.l !== me.lang){ try { m.r = (await translate(m.t, me.lang)).text; } catch(e){} }
-      addMessage(m);
+      const m = fromServer(it);
+      if (msgs.has(it.id)){ const en = msgs.get(it.id); m.localUrl = en.m.localUrl; en.m = m; draw(en); continue; }
+      if (!m.del && !m.r && m.t && m.l !== me.lang && !emojiOnly(m.t)){ try { m.r = (await translate(m.t, me.lang)).text; } catch(e){} }
+      msgs.set(it.id, append(m));
+      if (!first && m.n !== me.name) fresh++;
     }
-    if (lastId === 0 && !$('list').querySelector('.msg')) { const e = $('empty'); if (e) e.textContent = 'No messages yet. Say hi! · Aún no hay mensajes. ¡Saluda!'; }
+    for (const it of (res.changed || [])){
+      const en = msgs.get(it.id); if (!en) continue;
+      const m = fromServer(it); if (m.r === '' && en.m.r && !m.del) m.r = en.m.r;
+      m.localUrl = en.m.localUrl; en.m = m; draw(en);
+    }
+    if (typeof res.rev === 'number') rev = res.rev;
+    seenMap = res.seen || seenMap;
+    if ((res.meet || '') !== meet){ meet = res.meet || ''; tick(); }
+    updateSeen();
+    if (!$('list').querySelector('.msg')){ const e = $('empty'); if (e) e.textContent = 'No messages yet. Say hi! · Aún no hay mensajes. ¡Saluda!'; }
+    if (fresh){
+      if (document.hidden){ unread += fresh; document.title = '(' + unread + ') MirBru Chat'; }
+      try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
+    }
     if (stick) toBottom();
   } catch(e){
     $('dot').classList.add('off');
@@ -285,70 +506,99 @@ async function poll(){
     pollTimer = setTimeout(poll, document.hidden ? 15000 : 3000);
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && unlocked) poll(); });
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden){ unread = 0; document.title = 'MirBru Chat'; if (unlocked) poll(); }
+});
 
 function openChat(){
   $('lock').hidden = true; $('chat').hidden = false;
-  lastDay = ''; poll(); setTimeout(() => $('text').focus(), 50);
+  lastDay = ''; tick(); poll();
+  ta.placeholder = es() ? 'Mensaje…' : 'Message…';
 }
 
+/* ---------- emojis ---------- */
 const ta = $('text');
-ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; });
-ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches){ e.preventDefault(); $('compose').requestSubmit(); } });
+$('emojis').append(...LOVE.map(e => { const b = document.createElement('button'); b.type = 'button'; b.textContent = e; b.setAttribute('aria-label', e);
+  b.onclick = () => { const s = ta.selectionStart ?? ta.value.length, en = ta.selectionEnd ?? ta.value.length; ta.value = ta.value.slice(0, s) + e + ta.value.slice(en); ta.selectionStart = ta.selectionEnd = s + e.length; ta.dispatchEvent(new Event('input')); };
+  return b; }));
+$('emojiBtn').onclick = () => { const p = $('emojis'); p.hidden = !p.hidden; $('emojiBtn').classList.toggle('on', !p.hidden); if (!p.hidden) setTimeout(toBottom, 50); };
 
-/* ---------- microphone: speak your message ---------- */
+/* ---------- photos ---------- */
+$('photoBtn').onclick = () => $('file').click();
+$('file').onchange = async () => {
+  const f = $('file').files[0]; $('file').value = '';
+  if (!f) return;
+  try {
+    let src;
+    try { src = await createImageBitmap(f, {imageOrientation:'from-image'}); }
+    catch(e){ src = await new Promise((ok, bad) => { const i = new Image(); i.onload = () => ok(i); i.onerror = bad; i.src = URL.createObjectURL(f); }); }
+    const max = 1600, w = src.width, h = src.height, k = Math.min(1, max / Math.max(w, h));
+    const c = document.createElement('canvas'); c.width = Math.round(w * k); c.height = Math.round(h * k);
+    c.getContext('2d').drawImage(src, 0, 0, c.width, c.height);
+    const url = c.toDataURL('image/jpeg', 0.82);
+    pendingPhoto = { data: url.split(',')[1], type: 'image/jpeg', url };
+    $('prevImg').src = url; $('preview').hidden = false; ta.focus();
+  } catch(e){ alertLine(es() ? 'No se pudo abrir esa foto.' : 'Couldn’t open that photo.'); }
+};
+$('prevX').onclick = () => { pendingPhoto = null; $('preview').hidden = true; };
+
+/* ---------- microphone ---------- */
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = $('micBtn');
 let rec = null;
-function micOff(){ mic.classList.remove('on'); ta.placeholder = 'Message · Mensaje'; }
-function stopMic(){ if (rec){ try { rec.stop(); } catch(e){} } }
+const micOff = () => { mic.classList.remove('on'); ta.placeholder = es() ? 'Mensaje…' : 'Message…'; };
+const stopMic = () => { if (rec){ try { rec.stop(); } catch(e){} } };
 if (SR){
   mic.hidden = false;
   mic.onclick = () => {
     if (rec){ stopMic(); return; }
     rec = new SR();
-    rec.lang = me && me.lang === 'es' ? 'es-ES' : 'en-US';
+    rec.lang = es() ? 'es-ES' : 'en-US';
     rec.interimResults = true;
-    rec.continuous = false;            // stops by itself when you pause; tap again to add more
+    rec.continuous = false;
     const base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
-    rec.onresult = e => {
-      let words = '';
-      for (let i = 0; i < e.results.length; i++) words += e.results[i][0].transcript;
-      ta.value = base + words;
-      ta.dispatchEvent(new Event('input'));
-    };
-    rec.onerror = e => {
-      if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
-        ta.placeholder = 'Microphone blocked. Allow it in your browser settings.';
-        setTimeout(micOff, 4000);
-      }
-    };
+    rec.onresult = e => { let w = ''; for (let i = 0; i < e.results.length; i++) w += e.results[i][0].transcript; ta.value = base + w; ta.dispatchEvent(new Event('input')); };
+    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){ ta.placeholder = 'Microphone blocked. Allow it in your browser settings.'; setTimeout(micOff, 4000); } };
     rec.onend = () => { rec = null; micOff(); };
-    try {
-      rec.start();
-      mic.classList.add('on');
-      ta.placeholder = me && me.lang === 'es' ? 'Escuchando… habla ahora' : 'Listening… speak now';
-    } catch(e){ rec = null; micOff(); }
+    try { rec.start(); mic.classList.add('on'); ta.placeholder = es() ? 'Escuchando… habla ahora' : 'Listening… speak now'; }
+    catch(e){ rec = null; micOff(); }
   };
 }
 
-$('compose').onsubmit = async ev => {
+/* ---------- sending ---------- */
+ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; });
+ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches){ e.preventDefault(); $('compose').requestSubmit(); } });
+
+async function deliver(entry, photo){
+  const m = entry.m;
+  sending++;
+  m.pending = true; m.failed = false; draw(entry);
+  try {
+    if (m.t && !m.r){ try { const tr = await translateForSend(m.t); m.l = tr.lang; m.r = tr.r; } catch(e){} }
+    const body = {action:'send', token, n: m.n, t: m.t, l: m.l, r: m.r};
+    if (photo){ body.photo = photo.data; body.type = photo.type; }
+    const res = await api(body);
+    if (!res.ok) throw new Error(res.error);
+    m.id = res.id; m.pending = false; if (res.at) m.ts = Date.parse(res.at);
+    msgs.set(res.id, entry); draw(entry); updateSeen();
+  } catch(e){
+    m.pending = false; m.failed = true; entry.photo = photo; draw(entry);
+  } finally { sending--; }
+}
+function retry(entry){ deliver(entry, entry.photo); }
+
+$('compose').onsubmit = ev => {
   ev.preventDefault();
   stopMic();
   const text = ta.value.trim();
-  if (!text || !unlocked) return;
-  ta.value = ''; ta.style.height = 'auto'; ta.focus();
-  const m = { n: me.name, t: text, l: me.lang, r: '', ts: Date.now(), pending: true };
-  const el = addMessage(m); toBottom();
-  try { const tr = await translateForSend(text); m.l = tr.lang; m.r = tr.r; } catch(e){ /* the other phone will translate it */ }
-  try {
-    const res = await api({action:'send', token, n: m.n, t: m.t, l: m.l, r: m.r});
-    if (!res.ok) throw new Error(res.error);
-    shown.add(res.id); m.pending = false; addMessage(m, el);
-  } catch(e){
-    el.querySelector('.meta span').textContent = 'Not sent. Tap to retry · No enviado. Toca para reintentar';
-    el.onclick = () => { el.remove(); ta.value = text; ta.focus(); };
-  }
+  const photo = pendingPhoto;
+  if ((!text && !photo) || !unlocked) return;
+  ta.value = ''; ta.style.height = 'auto';
+  pendingPhoto = null; $('preview').hidden = true;
+  $('emojis').hidden = true; $('emojiBtn').classList.remove('on');
+  const entry = append({ n: me.name, t: text, l: me.lang, r: '', p: !!photo, localUrl: photo ? photo.url : '', h: [], ts: Date.now(), pending: true });
+  toBottom();
+  deliver(entry, photo);
 };
 
 /* ---------- start ---------- */
@@ -356,12 +606,12 @@ $('compose').onsubmit = async ev => {
   const saved = store.get('mb-secret');
   if (saved && me){
     try {
-      await useSecret(unb64(saved));
+      useSecret(unb64(saved));
       const r = await api({action:'check', token});
       if (r.ok) return openChat();
       store.del('mb-secret');
     } catch(e){ /* offline right now: keep the saved password */ }
-    unlocked = null; token = '';
+    unlocked = false; token = '';
   }
   loadStatus();
 })();
