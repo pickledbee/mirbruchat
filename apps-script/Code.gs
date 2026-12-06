@@ -22,6 +22,7 @@ const MAX_AUDIO = 12 * 1024 * 1024; // base64 characters (about 3 minutes)
 const FIRST_LOAD = 300;
 const MAX_RESULTS = 500;
 const PEOPLE = ['Bruce', 'Miryam'];
+const VERSION = 4;  // the chat page checks this to know the server is up to date
 
 /* ---------- setup: builds the sheet and the photo folder ---------- */
 function setup() {
@@ -156,7 +157,7 @@ function doPost(e) {
       if (name && seenNow > Number(props.getProperty('seen_' + name) || 0)) props.setProperty('seen_' + name, String(seenNow));
       const seen = {};
       PEOPLE.forEach(p => seen[p] = Number(props.getProperty('seen_' + p) || 0));
-      return out_({ ok: true, items: items, changed: changed, rev: rev, seen: seen, meet: props.getProperty('meetDate') || '' });
+      return out_({ ok: true, version: VERSION, items: items, changed: changed, rev: rev, seen: seen, meet: props.getProperty('meetDate') || '' });
     }
 
     case 'send': {

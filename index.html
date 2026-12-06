@@ -445,7 +445,7 @@ function shownText(m){
 }
 
 function draw(entry){
-  const { m, el } = entry;
+  let { m, el } = entry;
   el.textContent = '';
   const big = !m.del && !m.p && !m.v && emojiOnly(m.t);
   el.className = 'msg ' + (m.n === me.name ? 'me' : 'them') + (m.pending ? ' pending' : '') + (m.del ? ' deleted' : '') + (big ? ' big' : '') + (m.h && m.h.length && !m.del ? ' hashearts' : '');
@@ -460,6 +460,11 @@ function draw(entry){
       el.append(img);
     }
     if (m.v){ el.append(voicePlayer(m)); }
+    else if (!m.pending && /^🎤 Voice message \(\d+:\d\d\)$/.test(m.t || '')){
+      const x = document.createElement('div'); x.className = 'main'; x.style.cssText = 'font-size:16px;font-style:italic;opacity:.8';
+      x.textContent = es() ? '🎤 Este mensaje de voz no se guardó (el servidor necesita actualizarse).' : '🎤 This voice message wasn’t saved (the server needed updating).';
+      el.append(x); m = { ...m, t: '', r: '' };
+    }
     const s = m.v ? { big: '', small: '' } : shownText(m);
     if (s.big){ const main = document.createElement('div'); main.className = 'main'; main.textContent = s.big; el.append(main); }
     if (s.small && s.small !== s.big){ const o = document.createElement('div'); o.className = 'orig'; o.textContent = s.small; el.append(o); }
@@ -601,6 +606,10 @@ async function poll(){
       const en = msgs.get(it.id); if (!en) continue;
       const m = fromServer(it); if (m.r === '' && en.m.r && !m.del) m.r = en.m.r;
       m.localUrl = en.m.localUrl; m.localAudio = en.m.localAudio; en.m = m; draw(en);
+    }
+    if (!(res.version >= 4) && !poll.warned){
+      poll.warned = true;
+      showNote('Your Apps Script is still the old version, so voice messages and photos can’t be saved. In Apps Script: paste the new Code.gs, Save, Run setup, then Deploy > Manage deployments > pencil > Version: New version > Deploy.');
     }
     if (typeof res.rev === 'number') rev = res.rev;
     seenMap = res.seen || seenMap;
