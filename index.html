@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#2f63d6">
-<title>MirBru Chat</title>
+<title>BruMir Chat</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
@@ -47,11 +47,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .bar .r2{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:14px}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:999px;background:rgb(255 255 255/.16);color:#fff;border:0;font-size:14px;white-space:nowrap}
 .chip.count{background:var(--pink)}
-.flight{display:block;width:100%;margin-top:8px;border:0;border-radius:14px;background:linear-gradient(90deg,#ff6b8b,#f2b705);color:#1b1400;text-align:left;padding:8px 12px;cursor:pointer}
-.flight .t1{font-size:15px;font-weight:500}
-.flight .t2{font-size:24px;font-weight:800;line-height:1.15;font-variant-numeric:tabular-nums;white-space:nowrap}
-.flight .t3{font-size:14px;margin-top:2px;white-space:pre-line}
-.flight.small .t1,.flight.small .t3{display:none}.flight.small .t2{font-size:17px}
+.flight{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;width:100%;margin-top:6px;border:0;border-radius:10px;background:linear-gradient(90deg,#ff6b8b,#f2b705);color:#1b1400;text-align:left;padding:4px 10px;cursor:pointer;line-height:1.3}
+.flight .t1{font-size:13px;font-weight:500}
+.flight .t2{font-size:15px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
+.flight .t3{flex-basis:100%;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.flight.small .t3{display:none}
 .list{flex:1;overflow-y:auto;padding:14px 12px 8px;display:flex;flex-direction:column;gap:10px}
 .list{background:linear-gradient(rgb(13 19 32/.72),rgb(13 19 32/.72)),url('bg.jpg') center/contain no-repeat,var(--bg)}
 .empty{background:rgb(13 19 32/.7);padding:8px 14px;border-radius:12px}
@@ -74,6 +74,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .msg.me .hearts{left:-6px}.msg.them .hearts{right:-6px}
 .msg.hashearts{margin-bottom:10px}
 .seen{font-size:13px;color:var(--mut);align-self:flex-end;margin-top:-4px}
+.quote{border-left:4px solid var(--sun);background:rgb(0 0 0/.22);border-radius:8px;padding:4px 8px;margin:2px 0 6px;font-size:14px;line-height:1.3;cursor:pointer}
+.quote b{display:block;font-size:13px;color:var(--sun)}
+.quote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.9}
+.msg.flash{animation:flash 1.4s}
+@keyframes flash{0%,60%{box-shadow:0 0 0 4px var(--sun)}100%{box-shadow:none}}
+.replybar{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.replybar .quote{flex:1;margin:0;cursor:default}
+.replybar button{min-height:40px;min-width:40px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink);font-size:16px}
 .day{align-self:center;font-size:13px;color:var(--mut);background:var(--card);padding:3px 12px;border-radius:999px}
 @keyframes pop{0%{transform:scale(.2);opacity:0}40%{transform:scale(1.4);opacity:1}100%{transform:scale(1);opacity:0}}
 .burst{position:absolute;inset:0;display:grid;place-items:center;font-size:54px;pointer-events:none;animation:pop .8s ease-out forwards}
@@ -84,7 +92,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 <!-- ================= LOCK SCREEN ================= -->
 <section class="lock" id="lock">
   <form class="box" id="lockForm" autocomplete="off">
-    <h1>MirBru Chat</h1>
+    <h1>BruMir Chat</h1>
     <p id="lockSub">Private room · Sala privada</p>
     <span class="lbl">Who are you? · ¿Quién eres?</span>
     <div class="who">
@@ -158,7 +166,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <div class="bar">
     <div class="r1">
       <span class="dot" id="dot" title="Connection"></span>
-      <h2>MirBru Chat</h2>
+      <h2>BruMir Chat</h2>
       <button class="lockb" id="lockBtn" type="button">Lock · Bloquear</button>
     </div>
     <div class="r2">
@@ -176,6 +184,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <div class="list" id="list" aria-live="polite"><p class="empty" id="empty">Loading… · Cargando…</p></div>
 
   <div class="tray">
+    <div class="replybar" id="replyBar" hidden>
+      <div class="quote" id="replyQuote"><b id="replyWho"></b><span id="replyText"></span></div>
+      <button type="button" id="replyX" aria-label="Cancel reply">✕</button>
+    </div>
     <div class="emojis" id="emojis" hidden></div>
     <div class="preview" id="preview" hidden>
       <img id="prevImg" alt="Photo to send">
@@ -203,6 +215,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
   <div class="shade" id="menu" hidden>
     <div class="sheet" role="dialog" aria-label="Message options">
       <div class="quote" id="menuQuote"></div>
+      <button type="button" id="mReply">↩️ Reply · Responder</button>
       <button type="button" id="mHeart">❤️ Heart · Corazón</button>
       <button type="button" id="mListen">🔊 Listen · Escuchar</button>
       <button type="button" id="mCopy">📋 Copy · Copiar</button>
@@ -365,8 +378,8 @@ function flightTick(){
   const sp = es();
   if (left < -7 * 86400000){ box.hidden = true; $('countBtn').hidden = false; return; }
   box.hidden = false; $('countBtn').hidden = true;
-  const when = (tz, loc) => new Date(FLIGHT_AT).toLocaleString(loc, {weekday:'short', month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZone: tz});
-  $('fl3').textContent = '🇺🇸 Green Bay: ' + when('America/Chicago', sp ? 'es-ES' : 'en-US') + '\n🇪🇸 ' + (sp ? 'España' : 'Spain') + ': ' + when('Europe/Madrid', sp ? 'es-ES' : 'en-US');
+  const when = (tz, loc) => new Date(FLIGHT_AT).toLocaleString(loc, {month:'short', day:'numeric', hour:'numeric', minute:'2-digit', timeZone: tz});
+  $('fl3').textContent = '🇺🇸 Green Bay: ' + when('America/Chicago', sp ? 'es-ES' : 'en-US') + '  ·  🇪🇸 ' + (sp ? 'España' : 'Spain') + ': ' + when('Europe/Madrid', sp ? 'es-ES' : 'en-US');
   if (left <= 0){
     $('fl1').textContent = sp ? '✈️ ¡Llegaste!' : '✈️ She’s here!';
     $('fl2').textContent = sp ? '¡Juntos por fin! ❤️' : 'Together at last! ❤️';
@@ -374,8 +387,8 @@ function flightTick(){
   }
   const d = Math.floor(left / 86400000), h = Math.floor(left / 3600000) % 24, m = Math.floor(left / 60000) % 60, sec = Math.floor(left / 1000) % 60;
   const p2 = n => String(n).padStart(2, '0');
-  $('fl1').textContent = me.name === 'Miryam' ? '✈️ Llegas a Green Bay en' : '✈️ Miryam lands in Green Bay in';
-  $('fl2').textContent = sp ? d + ' días ' + p2(h) + ' h ' + p2(m) + ' min ' + p2(sec) + ' s' : d + ' days ' + p2(h) + ' h ' + p2(m) + ' m ' + p2(sec) + ' s';
+  $('fl1').textContent = me.name === 'Miryam' ? '✈️ Llegas en' : '✈️ Miryam lands in';
+  $('fl2').textContent = d + 'd ' + p2(h) + 'h ' + p2(m) + 'm ' + p2(sec) + 's';
 }
 setInterval(flightTick, 1000);
 $('flight').onclick = () => { const b = $('flight'); b.classList.toggle('small'); store.set('mb-flight-small', b.classList.contains('small') ? '1' : ''); };
@@ -540,6 +553,7 @@ function draw(entry){
   if (m.del){
     const d = document.createElement('div'); d.className = 'main'; d.textContent = es() ? 'Mensaje borrado' : 'Message deleted'; el.append(d);
   } else {
+    if (m.replyTo) el.append(quoteBox(m.replyTo));
     if (m.p){
       const img = document.createElement('img'); img.className = 'photo'; img.alt = 'Photo';
       if (m.localUrl){ img.src = m.localUrl; img.classList.add('loaded'); }
@@ -581,8 +595,36 @@ function append(m){
   return entry;
 }
 
+// Replies are saved as "↩️ Reply to #12: words" so the Sheet stays easy to read
+const REPLY_RE = /^↩️ (?:Reply to|Respuesta a) #(\d+): ?/;
 function fromServer(it){
-  return { id: it.id, n: it.n, t: it.t, l: it.l, r: it.r, p: it.p, v: it.v, h: it.h || [], del: it.del, ts: it.at ? Date.parse(it.at) : Date.now() };
+  const m = { id: it.id, n: it.n, t: it.t, l: it.l, r: it.r, p: it.p, v: it.v, h: it.h || [], del: it.del, ts: it.at ? Date.parse(it.at) : Date.now() };
+  const x = REPLY_RE.exec(m.t || '');
+  if (x){ m.replyTo = +x[1]; m.t = m.t.replace(REPLY_RE, ''); m.r = String(m.r || '').replace(REPLY_RE, ''); }
+  return m;
+}
+const replyPrefix = (id, lang) => lang === 'es' ? '↩️ Respuesta a #' + id + ': ' : '↩️ Reply to #' + id + ': ';
+// Short text for the quoted message, in the reader's language
+function snippet(m){
+  if (!m) return es() ? 'Mensaje' : 'Message';
+  if (m.del) return es() ? 'Mensaje borrado' : 'Message deleted';
+  if (m.v){ const vt = voiceText(m); return '🎤 ' + (vt ? (voiceLang(m) === me.lang ? vt.orig : (vt.tr || vt.orig)) : (es() ? 'Mensaje de voz' : 'Voice message')); }
+  const s = shownText(m).big;
+  return (m.p ? '📷 ' : '') + (s || (m.p ? (es() ? 'Foto' : 'Photo') : ''));
+}
+function quoteBox(id){
+  const q = document.createElement('div'); q.className = 'quote';
+  const en = msgs.get(id);
+  const b = document.createElement('b'); b.textContent = en ? (en.m.n === me.name ? (es() ? 'Tú' : 'You') : en.m.n) : '';
+  const sp = document.createElement('span'); sp.textContent = snippet(en && en.m);
+  q.append(b, sp);
+  q.onclick = ev => {
+    ev.stopPropagation();
+    const t = msgs.get(id); if (!t) return;
+    t.el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    t.el.classList.remove('flash'); void t.el.offsetWidth; t.el.classList.add('flash');
+  };
+  return q;
 }
 
 function updateSeen(){
@@ -607,7 +649,7 @@ function bindTaps(entry){
     $('menuQuote').textContent = m.del ? (es() ? 'Mensaje borrado' : 'Message deleted') : (m.v ? '🎤 ' + (es() ? 'Mensaje de voz' : 'Voice message') : m.p && !m.t ? '📷' : shownText(m).big);
     const hearted = (m.h || []).includes(me.name);
     $('mHeart').textContent = hearted ? (es() ? '💔 Quitar corazón' : '💔 Remove heart') : '❤️ Heart · Corazón';
-    $('mHeart').hidden = m.del; $('mListen').hidden = m.del || !m.t || m.v; $('mCopy').hidden = m.del || !m.t || m.v;
+    $('mHeart').hidden = m.del; $('mReply').hidden = m.del; $('mListen').hidden = m.del || !m.t || m.v; $('mCopy').hidden = m.del || !m.t || m.v;
     $('mDelete').hidden = m.del || m.n !== me.name;
     $('mDelete').classList.remove('sure'); $('mDelete').textContent = '🗑️ Delete · Borrar';
     $('menu').hidden = false;
@@ -626,6 +668,18 @@ $('menu').onclick = e => { if (e.target === $('menu')) closeMenu(); };
 $('mListen').onclick = () => { if (menuFor){ const s = shownText(menuFor.m); speak(s.big, s.lang); } closeMenu(); };
 $('mCopy').onclick = async () => { if (menuFor){ try { await navigator.clipboard.writeText(shownText(menuFor.m).big); } catch(e){} } closeMenu(); };
 $('mHeart').onclick = () => { if (menuFor) toggleHeart(menuFor, false); closeMenu(); };
+let replyingTo = null;
+function setReply(entry){
+  replyingTo = entry ? entry.m.id : null;
+  $('replyBar').hidden = !entry;
+  if (entry){
+    $('replyWho').textContent = (es() ? 'Respondiendo a ' : 'Replying to ') + (entry.m.n === me.name ? (es() ? 'ti' : 'yourself') : entry.m.n);
+    $('replyText').textContent = snippet(entry.m);
+    ta.focus();
+  }
+}
+$('mReply').onclick = () => { const en = menuFor; closeMenu(); if (en) setReply(en); };
+$('replyX').onclick = () => setReply(null);
 $('mDelete').onclick = async () => {
   const b = $('mDelete');
   if (!b.classList.contains('sure')){ b.classList.add('sure'); b.textContent = es() ? '🗑️ Toca otra vez para borrar' : '🗑️ Tap again to delete'; return; }
@@ -705,7 +759,7 @@ async function poll(){
     updateSeen();
     if (!$('list').querySelector('.msg')){ const e = $('empty'); if (e) e.textContent = 'No messages yet. Say hi! · Aún no hay mensajes. ¡Saluda!'; }
     if (fresh){
-      if (document.hidden){ unread += fresh; document.title = '(' + unread + ') MirBru Chat'; }
+      if (document.hidden){ unread += fresh; document.title = '(' + unread + ') BruMir Chat'; }
       try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
     }
     if (stick) toBottom();
@@ -716,7 +770,7 @@ async function poll(){
   }
 }
 document.addEventListener('visibilitychange', () => {
-  if (!document.hidden){ unread = 0; document.title = 'MirBru Chat'; if (unlocked) poll(); }
+  if (!document.hidden){ unread = 0; document.title = 'BruMir Chat'; if (unlocked) poll(); }
 });
 
 function openChat(){
@@ -784,7 +838,8 @@ async function deliver(entry, photo){
   m.pending = true; m.failed = false; draw(entry);
   try {
     if (m.t && !m.r && !m.v){ try { const tr = await translateForSend(m.t); m.l = tr.lang; m.r = tr.r; } catch(e){} }
-    const body = {action:'send', token, n: m.n, t: m.t, l: m.l, r: m.r};
+    const pre = m.replyTo ? replyPrefix(m.replyTo, m.l) : '', preR = m.replyTo ? replyPrefix(m.replyTo, m.l === 'es' ? 'en' : 'es') : '';
+    const body = {action:'send', token, n: m.n, t: pre + m.t, l: m.l, r: m.r ? preR + m.r : ''};
     if (photo){ body.photo = photo.data; body.type = photo.type; }
     if (entry.audio){ body.audio = entry.audio.data; body.audioType = entry.audio.type; }
     const res = await api(body);
@@ -807,7 +862,8 @@ $('compose').onsubmit = ev => {
   ta.value = ''; ta.style.height = 'auto';
   pendingPhoto = null; $('preview').hidden = true;
   $('emojis').hidden = true; $('emojiBtn').classList.remove('on');
-  const entry = append({ n: me.name, t: text, l: me.lang, r: '', p: !!photo, localUrl: photo ? photo.url : '', h: [], ts: Date.now(), pending: true });
+  const entry = append({ n: me.name, t: text, l: me.lang, r: '', p: !!photo, localUrl: photo ? photo.url : '', h: [], ts: Date.now(), pending: true, replyTo: replyingTo });
+  setReply(null);
   toBottom();
   deliver(entry, photo);
   setSendIcon();
@@ -875,7 +931,8 @@ $('recSend').onclick = async () => {
   const data = await new Promise(ok => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
   const dur = fmtSec(recSecs);
   const headEn = '🎤 Voice message (' + dur + ')', headEs = '🎤 Mensaje de voz (' + dur + ')';
-  const entry = append({ n: me.name, t: es() ? headEs : headEn, r: es() ? headEn : headEs, l: me.lang, v: true, localAudio: URL.createObjectURL(blob), h: [], ts: Date.now(), pending: true, transcribing: true });
+  const entry = append({ n: me.name, t: es() ? headEs : headEn, r: es() ? headEn : headEs, l: me.lang, v: true, localAudio: URL.createObjectURL(blob), h: [], ts: Date.now(), pending: true, transcribing: true, replyTo: replyingTo });
+  setReply(null);
   entry.audio = { data, type: blob.type || 'audio/webm' };
   toBottom();
   // Wait for the words (up to 2 minutes), translate them, then send everything together

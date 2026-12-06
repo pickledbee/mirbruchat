@@ -1,5 +1,5 @@
 /**
- * MirBru Chat - server for the chat and the search page
+ * BruMir Chat - server for the chat and the search page
  *
  * Messages are saved as readable text on the Messages tab.
  * Photos are saved in a private Google Drive folder called "MirBru Chat Photos".
@@ -50,7 +50,7 @@ function setup() {
   if (!info) info = ss.insertSheet('Read me');
   info.clear();
   info.getRange('A1:A7').setValues([
-    ['MirBru Chat'],
+    ['BruMir Chat'],
     ['Every chat message is saved on the Messages tab, newest at the bottom.'],
     ['Photos and voice messages are in your Google Drive folder "MirBru Chat Photos". Click a link in the Photo or Voice column to open one.'],
     ['Search page: open the Web app URL from Deploy > Manage deployments.'],
@@ -73,7 +73,7 @@ function resetPassword() {
 /* ---------- search page ---------- */
 function doGet() {
   return HtmlService.createHtmlOutputFromFile('index')
-    .setTitle('MirBru Chat Search')
+    .setTitle('BruMir Chat Search')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1');
 }
 
