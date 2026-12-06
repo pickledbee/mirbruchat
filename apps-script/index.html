@@ -142,6 +142,10 @@ function show(res){
       const a = document.createElement('a'); a.href = m.photoUrl; a.target = '_blank'; a.rel = 'noopener';
       a.className = 'pic'; a.textContent = '📷 Open photo · Ver foto'; card.append(a);
     }
+    if (m.voiceUrl && m.voiceUrl.indexOf('https://') === 0){
+      const a = document.createElement('a'); a.href = m.voiceUrl; a.target = '_blank'; a.rel = 'noopener';
+      a.className = 'pic'; a.textContent = '🎤 Play voice message · Escuchar'; card.append(a);
+    }
     if (m.h && m.h.length){ const h = document.createElement('div'); h.className = 'hearts'; h.textContent = '❤️ ' + m.h.join(', '); card.append(h); }
     list.append(card);
   });

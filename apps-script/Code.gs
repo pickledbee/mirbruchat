@@ -14,10 +14,11 @@ const SHEET_ID = '1rsQiwvIP1gwLhNyzOSpkInHqYFpfxGSMoeYEJK6vuA0';
 const TAB = 'Messages';
 const CHANGES = 'Changes';
 const TZ = 'America/Chicago';
-const HEADERS = ['ID', 'Date and time', 'From', 'Language', 'Message', 'Translation', 'Photo', 'Hearts', 'Status'];
-const C = { id: 1, at: 2, from: 3, lang: 4, text: 5, tr: 6, photo: 7, hearts: 8, status: 9 };
+const HEADERS = ['ID', 'Date and time', 'From', 'Language', 'Message', 'Translation', 'Photo', 'Hearts', 'Status', 'Voice'];
+const C = { id: 1, at: 2, from: 3, lang: 4, text: 5, tr: 6, photo: 7, hearts: 8, status: 9, voice: 10 };
 const MAX_TEXT = 5000;
 const MAX_PHOTO = 8 * 1024 * 1024;  // base64 characters
+const MAX_AUDIO = 12 * 1024 * 1024; // base64 characters (about 3 minutes)
 const FIRST_LOAD = 300;
 const MAX_RESULTS = 500;
 const PEOPLE = ['Bruce', 'Miryam'];
@@ -32,9 +33,9 @@ function setup() {
   sh.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS])
     .setFontWeight('bold').setBackground('#1747a6').setFontColor('#ffffff');
   sh.setFrozenRows(1);
-  [60, 150, 90, 90, 360, 360, 160, 120, 90].forEach((w, i) => sh.setColumnWidth(i + 1, w));
+  [60, 150, 90, 90, 360, 360, 160, 120, 90, 160].forEach((w, i) => sh.setColumnWidth(i + 1, w));
   sh.getRange('E:F').setWrap(true);
-  sh.getRange('A:I').setVerticalAlignment('top');
+  sh.getRange('A:J').setVerticalAlignment('top');
   sh.getRange('B:B').setNumberFormat('mmm d, yyyy h:mm am/pm');
 
   let ch = ss.getSheetByName(CHANGES);
@@ -50,7 +51,7 @@ function setup() {
   info.getRange('A1:A7').setValues([
     ['MirBru Chat'],
     ['Every chat message is saved on the Messages tab, newest at the bottom.'],
-    ['Photos are in your Google Drive folder "MirBru Chat Photos". Click a link in the Photo column to open one.'],
+    ['Photos and voice messages are in your Google Drive folder "MirBru Chat Photos". Click a link in the Photo or Voice column to open one.'],
     ['Search page: open the Web app URL from Deploy > Manage deployments.'],
     ['Please do not sort the Messages tab or delete rows (the chat uses the ID column). Use Data > Create a filter to sort just for viewing.'],
     ['Deleted messages stay as a row marked Deleted, with the words removed.'],
@@ -94,6 +95,7 @@ function searchMessages(token, query, who) {
     if (!words.every(w => hay.indexOf(w) !== -1)) continue;
     const o = rowOut_(r);
     o.photoUrl = String(r[C.photo - 1] || '');
+    o.voiceUrl = String(r[C.voice - 1] || '');
     items.push(o);
   }
   return { ok: true, total: live, items: items, capped: items.length >= MAX_RESULTS };
@@ -162,7 +164,8 @@ function doPost(e) {
       const text = String(req.t || '');
       const tr = String(req.r || '');
       const photo = String(req.photo || '');
-      if (!name || (!text && !photo) || text.length > MAX_TEXT || tr.length > MAX_TEXT || photo.length > MAX_PHOTO) return out_({ ok: false, error: 'too_big' });
+      const audio = String(req.audio || '');
+      if (!name || (!text && !photo && !audio) || text.length > MAX_TEXT || tr.length > MAX_TEXT || photo.length > MAX_PHOTO || audio.length > MAX_AUDIO) return out_({ ok: false, error: 'too_big' });
       return locked_(() => {
         const sh = sheet_();
         const id = sh.getLastRow();
@@ -173,7 +176,15 @@ function doPost(e) {
           const blob = Utilities.newBlob(Utilities.base64Decode(photo), type, 'photo-' + id + '-' + name + '.' + type.split('/')[1]);
           photoUrl = photoFolder_().createFile(blob).getUrl();
         }
-        sh.appendRow([id, now, name, lang === 'es' ? 'Español' : 'English', safe_(text), safe_(tr), photoUrl, '', '']);
+        let voiceUrl = '';
+        if (audio) {
+          const at = String(req.audioType || 'audio/webm').split(';')[0];
+          const type = /^audio\/(webm|mp4|ogg|mpeg|aac|x-m4a)$/.test(at) ? at : 'audio/webm';
+          const ext = { 'audio/webm': 'webm', 'audio/mp4': 'm4a', 'audio/x-m4a': 'm4a', 'audio/ogg': 'ogg', 'audio/mpeg': 'mp3', 'audio/aac': 'aac' }[type];
+          const blob = Utilities.newBlob(Utilities.base64Decode(audio), type, 'voice-' + id + '-' + name + '.' + ext);
+          voiceUrl = photoFolder_().createFile(blob).getUrl();
+        }
+        sh.appendRow([id, now, name, lang === 'es' ? 'Español' : 'English', safe_(text), safe_(tr), photoUrl, '', '', voiceUrl]);
         return out_({ ok: true, id: id, at: now.toISOString() });
       });
     }
@@ -182,7 +193,7 @@ function doPost(e) {
       const id = Number(req.id);
       const sh = sheet_();
       if (!(id >= 1 && id <= sh.getLastRow() - 1)) return out_({ ok: false, error: 'not_found' });
-      const url = String(sh.getRange(id + 1, C.photo).getValue());
+      const url = String(sh.getRange(id + 1, req.kind === 'voice' ? C.voice : C.photo).getValue());
       const m = url.match(/[-\w]{25,}/);
       if (!m) return out_({ ok: false, error: 'not_found' });
       const blob = DriveApp.getFileById(m[0]).getBlob();
@@ -196,10 +207,11 @@ function doPost(e) {
         if (!(id >= 1 && id <= sh.getLastRow() - 1)) return out_({ ok: false, error: 'not_found' });
         const row = sh.getRange(id + 1, 1, 1, HEADERS.length).getValues()[0];
         if (row[C.from - 1] !== name) return out_({ ok: false, error: 'not_yours' });
-        const url = String(row[C.photo - 1] || '');
-        const m = url.match(/[-\w]{25,}/);
-        if (m) { try { DriveApp.getFileById(m[0]).setTrashed(true); } catch (err) {} }
-        sh.getRange(id + 1, C.text, 1, 5).setValues([['', '', '', '', 'Deleted']]);
+        [row[C.photo - 1], row[C.voice - 1]].forEach(u => {
+          const m = String(u || '').match(/[-\w]{25,}/);
+          if (m) { try { DriveApp.getFileById(m[0]).setTrashed(true); } catch (err) {} }
+        });
+        sh.getRange(id + 1, C.text, 1, 6).setValues([['', '', '', '', 'Deleted', '']]);
         changes_().appendRow([id]);
         return out_({ ok: true });
       });
@@ -243,6 +255,7 @@ function rowOut_(r) {
     t: del ? '' : String(r[C.text - 1]),
     r: del ? '' : String(r[C.tr - 1]),
     p: !del && !!r[C.photo - 1],
+    v: !del && !!r[C.voice - 1],
     h: String(r[C.hearts - 1] || '').split(',').map(s => s.trim()).filter(Boolean),
     del: del
   };
@@ -250,7 +263,7 @@ function rowOut_(r) {
 function sheet_() {
   const ss = SpreadsheetApp.openById(SHEET_ID);
   let sh = ss.getSheetByName(TAB);
-  if (!sh || String(sh.getRange(1, C.status).getValue()) !== 'Status' || !ss.getSheetByName(CHANGES)) { setup(); sh = ss.getSheetByName(TAB); }
+  if (!sh || String(sh.getRange(1, C.voice).getValue()) !== 'Voice' || !ss.getSheetByName(CHANGES)) { setup(); sh = ss.getSheetByName(TAB); }
   return sh;
 }
 function changes_() {
