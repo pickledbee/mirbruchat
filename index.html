@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<meta name="robots" content="noindex, nofollow">
+<title>MirBru Chat</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1320;--card:#151d2e;--ink:#eef2fa;--mut:#9aa5bd;--blue:#2f63d6;--sun:#f2b705;--red:#e0445a;--line:#26324a;--me:#2f63d6;--them:#222c42}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 Rubik,system-ui,sans-serif;overflow:hidden}
+button,input{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+[hidden]{display:none!important}
+
+/* ----- lock screen ----- */
+.lock{height:100%;overflow:auto;display:grid;place-items:center;padding:24px 16px;background:radial-gradient(circle at 50% 0,#1d3c86 0,var(--bg) 60%)}
+.box{width:100%;max-width:420px;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:26px 22px;box-shadow:0 20px 50px rgb(0 0 0/.4)}
+.box h1{margin:0 0 4px;font-size:32px;font-weight:800;line-height:1.1}
+.box p{margin:0 0 18px;color:var(--mut);font-size:16px}
+.lbl{display:block;font-size:15px;color:var(--mut);margin:14px 0 6px}
+.who{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.who button{min-height:64px;border-radius:14px;border:2px solid var(--line);background:transparent;color:var(--ink);font-weight:700;line-height:1.2}
+.who button small{display:block;font-weight:400;color:var(--mut);font-size:14px}
+.who button.on{border-color:var(--sun);background:rgb(242 183 5/.12)}
+.field{width:100%;min-height:52px;border-radius:12px;border:1px solid var(--line);background:#0f1626;color:var(--ink);padding:0 14px;font-size:18px}
+.check{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:16px;color:var(--mut)}
+.check input{width:22px;height:22px}
+.go{width:100%;min-height:54px;margin-top:20px;border:0;border-radius:14px;background:var(--sun);color:#1b1400;font-weight:800;font-size:19px}
+.go:disabled{opacity:.6}
+.err{color:#ff8a9a;font-size:16px;margin:12px 0 0;min-height:1.2em}
+
+/* ----- chat screen ----- */
+.chat{height:100%;display:flex;flex-direction:column}
+.bar{display:flex;align-items:center;gap:10px;padding:10px 14px;background:var(--blue);color:#fff}
+.bar h2{margin:0;font-size:21px;font-weight:800;flex:1}
+.bar .dot{width:10px;height:10px;border-radius:50%;background:#7CFC9A}
+.bar .dot.off{background:#ffb0b0}
+.bar button{min-height:40px;padding:0 12px;border-radius:10px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font-size:15px}
+.list{flex:1;overflow-y:auto;padding:14px 12px 8px;display:flex;flex-direction:column;gap:10px}
+.empty{margin:auto;color:var(--mut);text-align:center;max-width:300px}
+.msg{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--them);align-self:flex-start}
+.msg.me{background:var(--me);align-self:flex-end;border-bottom-right-radius:6px}
+.msg.them{border-bottom-left-radius:6px}
+.msg .main{font-size:20px;white-space:pre-wrap;overflow-wrap:anywhere}
+.msg .orig{font-size:15px;opacity:.75;margin-top:6px;padding-top:6px;border-top:1px solid rgb(255 255 255/.18);white-space:pre-wrap;overflow-wrap:anywhere}
+.msg .meta{font-size:13px;opacity:.7;margin-top:4px;display:flex;gap:8px;align-items:center}
+.msg .meta button{border:0;background:transparent;color:inherit;padding:2px 4px;font-size:15px;opacity:.9}
+.msg.pending{opacity:.6}
+.day{align-self:center;font-size:13px;color:var(--mut);background:var(--card);padding:3px 12px;border-radius:999px}
+.compose{display:flex;gap:8px;padding:10px 10px calc(10px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+.compose textarea{flex:1;resize:none;min-height:52px;max-height:140px;border-radius:16px;border:1px solid var(--line);background:#0f1626;color:var(--ink);padding:13px 14px;font:18px/1.4 Rubik,system-ui,sans-serif}
+.send{width:56px;min-height:52px;border:0;border-radius:16px;background:var(--sun);color:#1b1400;display:grid;place-items:center}
+.send svg{width:24px;height:24px}
+.send:disabled{opacity:.5}
+</style>
+</head>
+<body>
+
+<!-- ================= LOCK SCREEN ================= -->
+<section class="lock" id="lock">
+  <form class="box" id="lockForm" autocomplete="off">
+    <h1>MirBru Chat</h1>
+    <p id="lockSub">Private room · Sala privada</p>
+
+    <span class="lbl">Who are you? · ¿Quién eres?</span>
+    <div class="who">
+      <button type="button" data-name="Bruce" data-lang="en">Bruce<small>English</small></button>
+      <button type="button" data-name="Miryam" data-lang="es">Miryam<small>Español</small></button>
+    </div>
+
+    <label class="lbl" for="pw">Room password · Contraseña de la sala</label>
+    <input class="field" id="pw" type="password" autocomplete="current-password">
+
+    <div id="pw2Wrap" hidden>
+      <label class="lbl" for="pw2">Type it again · Escríbela otra vez</label>
+      <input class="field" id="pw2" type="password" autocomplete="new-password">
+    </div>
+
+    <label class="check"><input type="checkbox" id="remember" checked> Remember on this phone · Recordar en este teléfono</label>
+    <button class="go" id="goBtn" type="submit">Enter · Entrar</button>
+    <p class="err" id="err"></p>
+  </form>
+</section>
+
+<!-- ================= CHAT SCREEN ================= -->
+<section class="chat" id="chat" hidden>
+  <div class="bar">
+    <span class="dot" id="dot" title="Connection"></span>
+    <h2>MirBru Chat</h2>
+    <button id="lockBtn" type="button">Lock · Bloquear</button>
+  </div>
+  <div class="list" id="list" aria-live="polite"><p class="empty" id="empty">Loading… · Cargando…</p></div>
+  <form class="compose" id="compose">
+    <textarea id="text" rows="1" placeholder="Message · Mensaje"></textarea>
+    <button class="send" id="sendBtn" type="submit" aria-label="Send"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M3 20.5 21 12 3 3.5l.01 6.6L15 12 3.01 13.9z"/></svg></button>
+  </form>
+</section>
+
+<script>
+{
+/* ======================================================================
+   PASTE YOUR APPS SCRIPT WEB APP URL BETWEEN THE QUOTES ON THE NEXT LINE
+   ====================================================================== */
+const SCRIPT_URL = 'PASTE_YOUR_WEB_APP_URL_HERE';
+
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const SALT = enc.encode('mirbruchat-room-v1');
+const store = {
+  get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,v)}catch(e){}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}}
+};
+
+let me = null, aesKey = null, token = '', lastId = 0, pollTimer = null, roomReady = true, busy = false;
+const shown = new Set();
+
+/* ---------- talking to Apps Script ---------- */
+async function api(body){
+  if (SCRIPT_URL.indexOf('https://script.google.com/') !== 0) throw new Error('setup');
+  const r = await fetch(SCRIPT_URL, {method:'POST', body: JSON.stringify(body)});
+  return r.json();
+}
+
+/* ---------- scrambling (encryption) ---------- */
+const b64 = u8 => { let s=''; u8.forEach(b=>s+=String.fromCharCode(b)); return btoa(s); };
+const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+const hex = u8 => Array.from(u8, b => b.toString(16).padStart(2,'0')).join('');
+
+async function deriveFromPassword(pw){
+  const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({name:'PBKDF2', salt:SALT, iterations:250000, hash:'SHA-256'}, base, 512);
+  return new Uint8Array(bits);
+}
+async function useSecret(u8){
+  aesKey = await crypto.subtle.importKey('raw', u8.slice(0,32), 'AES-GCM', false, ['encrypt','decrypt']);
+  token = hex(u8.slice(32,64)); // proves the password to the server; cannot unscramble anything
+}
+async function scramble(obj){
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, aesKey, enc.encode(JSON.stringify(obj))));
+  const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
+  return b64(all);
+}
+async function unscramble(s){
+  const all = unb64(s);
+  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv: all.slice(0,12)}, aesKey, all.slice(12));
+  return JSON.parse(dec.decode(pt));
+}
+
+/* ---------- translation (Google Translate) ---------- */
+async function translate(text, to){
+  const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=auto&tl=' + to + '&q=' + encodeURIComponent(text);
+  const r = await fetch(u); const j = await r.json();
+  return { text: (j[0] || []).map(p => p[0]).join(''), from: j[2] || '' };
+}
+async function translateForSend(text){
+  // Try toward the other person's language, then flip if it was already in that language
+  const other = me.lang === 'en' ? 'es' : 'en';
+  let t = await translate(text, other);
+  let lang = t.from && t.from.startsWith(other) ? other : me.lang;
+  if (lang === other) t = await translate(text, me.lang);
+  return { lang, r: t.text };
+}
+
+/* ---------- lock screen ---------- */
+const whoBtns = [...document.querySelectorAll('.who button')];
+function pickWho(name){
+  whoBtns.forEach(b => b.classList.toggle('on', b.dataset.name === name));
+  const b = whoBtns.find(x => x.dataset.name === name);
+  me = b ? { name: b.dataset.name, lang: b.dataset.lang } : null;
+}
+whoBtns.forEach(b => b.onclick = () => { pickWho(b.dataset.name); store.set('mb-who', b.dataset.name); });
+if (store.get('mb-who')) pickWho(store.get('mb-who'));
+
+function setErr(s){ $('err').textContent = s; }
+
+async function loadStatus(){
+  try {
+    const s = await api({action:'status'});
+    roomReady = !!s.ready;
+    if (!roomReady){
+      $('pw2Wrap').hidden = false;
+      $('lockSub').textContent = 'First time: make the room password · Primera vez: crea la contraseña';
+      $('goBtn').textContent = 'Create room · Crear sala';
+    }
+  } catch(e){
+    setErr(e.message === 'setup' ? 'Setup needed: paste the Apps Script URL into index.html.' : 'Can’t reach the server. Check your internet. · Sin conexión.');
+  }
+}
+
+$('lockForm').onsubmit = async ev => {
+  ev.preventDefault();
+  if (busy) return;
+  setErr('');
+  if (!me) return setErr('Tap your name first. · Toca tu nombre primero.');
+  const pw = $('pw').value;
+  if (pw.length < 8) return setErr('Use at least 8 characters. · Usa al menos 8 caracteres.');
+  if (!roomReady && pw !== $('pw2').value) return setErr('The two passwords don’t match. · Las contraseñas no coinciden.');
+  busy = true; $('goBtn').disabled = true; $('goBtn').textContent = 'Opening… · Abriendo…';
+  try {
+    const secret = await deriveFromPassword(pw);
+    await useSecret(secret);
+    const res = await api({action: roomReady ? 'check' : 'create', token});
+    if (!res.ok){
+      setErr(res.error === 'wrong_password' ? 'Wrong password. · Contraseña incorrecta.' : res.error === 'already_created' ? 'Room already exists. Reload and enter its password.' : 'Something went wrong: ' + res.error);
+      return;
+    }
+    if ($('remember').checked) store.set('mb-secret', b64(secret)); else store.del('mb-secret');
+    $('pw').value = ''; $('pw2').value = '';
+    openChat();
+  } catch(e){
+    setErr('Can’t reach the server. · Sin conexión.');
+  } finally {
+    busy = false; $('goBtn').disabled = false;
+    $('goBtn').textContent = roomReady ? 'Enter · Entrar' : 'Create room · Crear sala';
+  }
+};
+
+$('lockBtn').onclick = () => {
+  store.del('mb-secret'); aesKey = null; token = ''; lastId = 0; shown.clear();
+  clearTimeout(pollTimer);
+  $('list').innerHTML = '<p class="empty" id="empty">Loading… · Cargando…</p>';
+  $('chat').hidden = true; $('lock').hidden = false; roomReady = true;
+  $('pw2Wrap').hidden = true; $('goBtn').textContent = 'Enter · Entrar';
+};
+
+/* ---------- chat ---------- */
+const fmtTime = d => d.toLocaleTimeString([], {hour:'numeric', minute:'2-digit'});
+const fmtDay = d => d.toLocaleDateString(me.lang === 'es' ? 'es-ES' : 'en-US', {weekday:'long', month:'long', day:'numeric'});
+let lastDay = '';
+
+function speak(text, lang){
+  try { const u = new SpeechSynthesisUtterance(text); u.lang = lang === 'es' ? 'es-ES' : 'en-US'; speechSynthesis.cancel(); speechSynthesis.speak(u); } catch(e){}
+}
+
+function addMessage(m, pendingEl){
+  const list = $('list');
+  const e = $('empty'); if (e) e.remove();
+  const when = new Date(m.ts || Date.now());
+  const day = fmtDay(when);
+  if (day !== lastDay && !pendingEl){ lastDay = day; const d = document.createElement('div'); d.className='day'; d.textContent = day; list.append(d); }
+
+  const el = pendingEl || document.createElement('div');
+  el.className = 'msg ' + (m.n === me.name ? 'me' : 'them') + (m.pending ? ' pending' : '');
+  el.textContent = '';
+  // Show each person their own language big, the original small underneath
+  const mine = m.l === me.lang;
+  const bigText = mine ? m.t : (m.r || m.t);
+  const smallText = mine ? m.r : m.t;
+  const bigLang = mine ? m.l : me.lang;
+  const main = document.createElement('div'); main.className = 'main'; main.textContent = bigText; el.append(main);
+  if (smallText && smallText !== bigText){ const o = document.createElement('div'); o.className = 'orig'; o.textContent = smallText; el.append(o); }
+  const meta = document.createElement('div'); meta.className = 'meta';
+  const who = document.createElement('span'); who.textContent = (m.n === me.name ? '' : m.n + ' · ') + (m.pending ? 'Sending… · Enviando…' : fmtTime(when));
+  const sp = document.createElement('button'); sp.type = 'button'; sp.textContent = '🔊'; sp.setAttribute('aria-label','Listen'); sp.onclick = () => speak(bigText, bigLang);
+  meta.append(who, sp); el.append(meta);
+  if (!pendingEl) list.append(el);
+  return el;
+}
+
+const nearBottom = () => { const l = $('list'); return l.scrollHeight - l.scrollTop - l.clientHeight < 120; };
+const toBottom = () => { const l = $('list'); l.scrollTop = l.scrollHeight; };
+
+async function poll(){
+  clearTimeout(pollTimer);
+  if (!aesKey) return;
+  try {
+    const res = await api({action:'list', token, after:lastId});
+    $('dot').classList.remove('off');
+    if (!res.ok){ if (res.error === 'wrong_password' || res.error === 'no_room') { $('lockBtn').click(); setErr('Please enter the password again. · Escribe la contraseña otra vez.'); } return; }
+    const stick = nearBottom() || lastId === 0;
+    for (const it of res.items){
+      lastId = Math.max(lastId, it.id);
+      if (shown.has(it.id)) continue;
+      shown.add(it.id);
+      try {
+        const m = await unscramble(it.data);
+        if (!m.r && m.l !== me.lang){ try { m.r = (await translate(m.t, me.lang)).text; } catch(e){} }
+        addMessage(m);
+      } catch(e){ /* not readable with this password: skip */ }
+    }
+    if (lastId === 0 && !$('list').querySelector('.msg')) { const e = $('empty'); if (e) e.textContent = 'No messages yet. Say hi! · Aún no hay mensajes. ¡Saluda!'; }
+    if (stick) toBottom();
+  } catch(e){
+    $('dot').classList.add('off');
+  } finally {
+    pollTimer = setTimeout(poll, document.hidden ? 15000 : 3000);
+  }
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && aesKey) poll(); });
+
+function openChat(){
+  $('lock').hidden = true; $('chat').hidden = false;
+  lastDay = ''; poll(); setTimeout(() => $('text').focus(), 50);
+}
+
+const ta = $('text');
+ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; });
+ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches){ e.preventDefault(); $('compose').requestSubmit(); } });
+
+$('compose').onsubmit = async ev => {
+  ev.preventDefault();
+  const text = ta.value.trim();
+  if (!text || !aesKey) return;
+  ta.value = ''; ta.style.height = 'auto'; ta.focus();
+  const m = { n: me.name, t: text, l: me.lang, r: '', ts: Date.now(), pending: true };
+  const el = addMessage(m); toBottom();
+  try { const tr = await translateForSend(text); m.l = tr.lang; m.r = tr.r; } catch(e){ /* the other phone will translate it */ }
+  try {
+    const data = await scramble({ n: m.n, t: m.t, l: m.l, r: m.r, ts: m.ts });
+    const res = await api({action:'send', token, data});
+    if (!res.ok) throw new Error(res.error);
+    shown.add(res.id); m.pending = false; addMessage(m, el);
+  } catch(e){
+    el.querySelector('.meta span').textContent = 'Not sent. Tap to retry · No enviado. Toca para reintentar';
+    el.onclick = () => { el.remove(); ta.value = text; ta.focus(); };
+  }
+};
+
+/* ---------- start ---------- */
+(async () => {
+  const saved = store.get('mb-secret');
+  if (saved && me){
+    try {
+      await useSecret(unb64(saved));
+      const r = await api({action:'check', token});
+      if (r.ok) return openChat();
+      store.del('mb-secret');
+    } catch(e){ /* offline right now: keep the saved password */ }
+    aesKey = null; token = '';
+  }
+  loadStatus();
+})();
+}
+</script>
+</body>
+</html>
