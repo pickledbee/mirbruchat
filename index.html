@@ -109,7 +109,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 const SCRIPT_URL = 'PASTE_YOUR_WEB_APP_URL_HERE';
 
 const $ = id => document.getElementById(id);
-const enc = new TextEncoder(), dec = new TextDecoder();
+const enc = new TextEncoder();
 const SALT = enc.encode('mirbruchat-room-v1');
 const store = {
   get(k){try{return localStorage.getItem(k)}catch(e){return null}},
@@ -117,7 +117,7 @@ const store = {
   del(k){try{localStorage.removeItem(k)}catch(e){}}
 };
 
-let me = null, aesKey = null, token = '', lastId = 0, pollTimer = null, roomReady = true, busy = false;
+let me = null, unlocked = null, token = '', lastId = 0, pollTimer = null, roomReady = true, busy = false;
 const shown = new Set();
 
 /* ---------- talking to Apps Script ---------- */
@@ -127,7 +127,7 @@ async function api(body){
   return r.json();
 }
 
-/* ---------- scrambling (encryption) ---------- */
+/* ---------- password -> room key (the password itself is never sent) ---------- */
 const b64 = u8 => { let s=''; u8.forEach(b=>s+=String.fromCharCode(b)); return btoa(s); };
 const unb64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 const hex = u8 => Array.from(u8, b => b.toString(16).padStart(2,'0')).join('');
@@ -138,21 +138,9 @@ async function deriveFromPassword(pw){
   return new Uint8Array(bits);
 }
 async function useSecret(u8){
-  aesKey = await crypto.subtle.importKey('raw', u8.slice(0,32), 'AES-GCM', false, ['encrypt','decrypt']);
-  token = hex(u8.slice(32,64)); // proves the password to the server; cannot unscramble anything
+  token = hex(u8.slice(32,64)); // proves the password to the server
+  unlocked = true;
 }
-async function scramble(obj){
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const ct = new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM', iv}, aesKey, enc.encode(JSON.stringify(obj))));
-  const all = new Uint8Array(12 + ct.length); all.set(iv); all.set(ct, 12);
-  return b64(all);
-}
-async function unscramble(s){
-  const all = unb64(s);
-  const pt = await crypto.subtle.decrypt({name:'AES-GCM', iv: all.slice(0,12)}, aesKey, all.slice(12));
-  return JSON.parse(dec.decode(pt));
-}
-
 /* ---------- translation (Google Translate) ---------- */
 async function translate(text, to){
   const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=auto&tl=' + to + '&q=' + encodeURIComponent(text);
@@ -223,7 +211,7 @@ $('lockForm').onsubmit = async ev => {
 };
 
 $('lockBtn').onclick = () => {
-  store.del('mb-secret'); aesKey = null; token = ''; lastId = 0; shown.clear();
+  store.del('mb-secret'); unlocked = null; token = ''; lastId = 0; shown.clear();
   clearTimeout(pollTimer);
   $('list').innerHTML = '<p class="empty" id="empty">Loading… · Cargando…</p>';
   $('chat').hidden = true; $('lock').hidden = false; roomReady = true;
@@ -269,7 +257,7 @@ const toBottom = () => { const l = $('list'); l.scrollTop = l.scrollHeight; };
 
 async function poll(){
   clearTimeout(pollTimer);
-  if (!aesKey) return;
+  if (!unlocked) return;
   try {
     const res = await api({action:'list', token, after:lastId});
     $('dot').classList.remove('off');
@@ -279,11 +267,9 @@ async function poll(){
       lastId = Math.max(lastId, it.id);
       if (shown.has(it.id)) continue;
       shown.add(it.id);
-      try {
-        const m = await unscramble(it.data);
-        if (!m.r && m.l !== me.lang){ try { m.r = (await translate(m.t, me.lang)).text; } catch(e){} }
-        addMessage(m);
-      } catch(e){ /* not readable with this password: skip */ }
+      const m = { n: it.n, t: it.t, l: it.l, r: it.r, ts: it.at ? Date.parse(it.at) : Date.now() };
+      if (!m.r && m.l !== me.lang){ try { m.r = (await translate(m.t, me.lang)).text; } catch(e){} }
+      addMessage(m);
     }
     if (lastId === 0 && !$('list').querySelector('.msg')) { const e = $('empty'); if (e) e.textContent = 'No messages yet. Say hi! · Aún no hay mensajes. ¡Saluda!'; }
     if (stick) toBottom();
@@ -293,7 +279,7 @@ async function poll(){
     pollTimer = setTimeout(poll, document.hidden ? 15000 : 3000);
   }
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && aesKey) poll(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && unlocked) poll(); });
 
 function openChat(){
   $('lock').hidden = true; $('chat').hidden = false;
@@ -307,14 +293,13 @@ ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && wi
 $('compose').onsubmit = async ev => {
   ev.preventDefault();
   const text = ta.value.trim();
-  if (!text || !aesKey) return;
+  if (!text || !unlocked) return;
   ta.value = ''; ta.style.height = 'auto'; ta.focus();
   const m = { n: me.name, t: text, l: me.lang, r: '', ts: Date.now(), pending: true };
   const el = addMessage(m); toBottom();
   try { const tr = await translateForSend(text); m.l = tr.lang; m.r = tr.r; } catch(e){ /* the other phone will translate it */ }
   try {
-    const data = await scramble({ n: m.n, t: m.t, l: m.l, r: m.r, ts: m.ts });
-    const res = await api({action:'send', token, data});
+    const res = await api({action:'send', token, n: m.n, t: m.t, l: m.l, r: m.r});
     if (!res.ok) throw new Error(res.error);
     shown.add(res.id); m.pending = false; addMessage(m, el);
   } catch(e){
@@ -333,7 +318,7 @@ $('compose').onsubmit = async ev => {
       if (r.ok) return openChat();
       store.del('mb-secret');
     } catch(e){ /* offline right now: keep the saved password */ }
-    aesKey = null; token = '';
+    unlocked = null; token = '';
   }
   loadStatus();
 })();

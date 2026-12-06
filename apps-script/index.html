@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html>
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#0d1320;--card:#151d2e;--ink:#eef2fa;--mut:#9aa5bd;--blue:#2f63d6;--sun:#f2b705;--line:#26324a}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.45 Rubik,system-ui,sans-serif}
+button,input,select{font:inherit}
+button{cursor:pointer}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+[hidden]{display:none!important}
+.top{background:var(--blue);color:#fff;padding:16px max(4vw,14px)}
+.top h1{margin:0;font-size:clamp(24px,5vw,34px);font-weight:800;line-height:1.1}
+.top p{margin:4px 0 0;opacity:.85;font-size:15px}
+.wrap{max-width:900px;margin:0 auto;padding:18px max(4vw,12px) 40px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:18px}
+.lbl{display:block;font-size:15px;color:var(--mut);margin:0 0 6px}
+.field{width:100%;min-height:50px;border-radius:12px;border:1px solid var(--line);background:#0f1626;color:var(--ink);padding:0 14px;font-size:17px}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.row .field{flex:1 1 220px}
+select.field{flex:0 1 170px}
+.go{min-height:50px;padding:0 22px;border:0;border-radius:12px;background:var(--sun);color:#1b1400;font-weight:800}
+.go:disabled{opacity:.6}
+.check{display:flex;align-items:center;gap:10px;margin-top:12px;font-size:15px;color:var(--mut)}
+.check input{width:20px;height:20px}
+.err{color:#ff8a9a;margin:10px 0 0;min-height:1.2em;font-size:15px}
+.count{color:var(--mut);font-size:15px;margin:16px 4px 10px}
+.list{display:grid;gap:10px}
+.item{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--blue);border-radius:14px;padding:12px 14px}
+.item.es{border-left-color:var(--sun)}
+.meta{display:flex;gap:10px;flex-wrap:wrap;font-size:14px;color:var(--mut);margin-bottom:6px}
+.meta b{color:var(--ink)}
+.msg{font-size:19px;white-space:pre-wrap;overflow-wrap:anywhere}
+.tr{font-size:16px;color:var(--mut);margin-top:6px;padding-top:6px;border-top:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+mark{background:var(--sun);color:#1b1400;border-radius:3px;padding:0 2px}
+.out{margin-top:10px;background:transparent;border:1px solid var(--line);color:var(--mut);border-radius:10px;min-height:40px;padding:0 14px}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>MirBru Chat Search</h1>
+  <p>Find any message · Busca cualquier mensaje</p>
+</header>
+
+<main class="wrap">
+  <!-- password -->
+  <form class="box" id="lockForm" autocomplete="off">
+    <label class="lbl" for="pw">Room password · Contraseña de la sala</label>
+    <div class="row" style="margin-top:0">
+      <input class="field" id="pw" type="password">
+      <button class="go" id="goBtn" type="submit">Open · Abrir</button>
+    </div>
+    <label class="check"><input type="checkbox" id="remember" checked> Remember on this device · Recordar en este dispositivo</label>
+    <p class="err" id="err"></p>
+  </form>
+
+  <!-- search -->
+  <section id="searchArea" hidden>
+    <form class="box" id="searchForm">
+      <label class="lbl" for="q">Words to find (leave empty to see the newest) · Palabras</label>
+      <div class="row" style="margin-top:0">
+        <input class="field" id="q" type="search" placeholder="love, Christmas, flight…">
+        <select class="field" id="who" aria-label="From">
+          <option value="">Everyone · Todos</option>
+          <option value="Bruce">Bruce</option>
+          <option value="Miryam">Miryam</option>
+        </select>
+        <button class="go" id="findBtn" type="submit">Search · Buscar</button>
+      </div>
+      <button class="out" id="outBtn" type="button">Lock · Bloquear</button>
+    </form>
+    <p class="count" id="count"></p>
+    <div class="list" id="list"></div>
+  </section>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+const SALT = enc.encode('mirbruchat-room-v1');   // must match the chat page
+const store = {
+  get(k){try{return localStorage.getItem(k)}catch(e){return null}},
+  set(k,v){try{localStorage.setItem(k,v)}catch(e){}},
+  del(k){try{localStorage.removeItem(k)}catch(e){}}
+};
+let token = '', lastWords = [];
+
+const hex = u8 => Array.from(u8, b => b.toString(16).padStart(2,'0')).join('');
+async function tokenFrom(pw){
+  const base = await crypto.subtle.importKey('raw', enc.encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2', salt:SALT, iterations:250000, hash:'SHA-256'}, base, 512));
+  return hex(bits.slice(32, 64));
+}
+
+function run(fn, ...args){
+  return new Promise((ok, bad) => google.script.run.withSuccessHandler(ok).withFailureHandler(bad)[fn](...args));
+}
+
+const norm = s => String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'');
+// Put matched words in <mark> safely (text only, never HTML from the sheet)
+function fillHighlighted(el, text){
+  el.textContent = '';
+  if (!lastWords.length){ el.textContent = text; return; }
+  const n = norm(text); const marks = [];
+  lastWords.forEach(w => { let i = 0; while ((i = n.indexOf(w, i)) !== -1){ marks.push([i, i + w.length]); i += w.length; } });
+  marks.sort((a,b) => a[0]-b[0]);
+  let pos = 0;
+  marks.forEach(([s,e]) => {
+    if (s < pos) return;
+    el.append(document.createTextNode(text.slice(pos, s)));
+    const m = document.createElement('mark'); m.textContent = text.slice(s, e); el.append(m);
+    pos = e;
+  });
+  el.append(document.createTextNode(text.slice(pos)));
+}
+
+function show(res){
+  const list = $('list'); list.textContent = '';
+  const n = res.items.length;
+  $('count').textContent = n === 0
+    ? 'No messages found · No se encontraron mensajes'
+    : n + (res.capped ? '+' : '') + ' message' + (n === 1 ? '' : 's') + ' found, newest first · of ' + res.total + ' total';
+  res.items.forEach(m => {
+    const card = document.createElement('article');
+    card.className = 'item ' + m.l;
+    const meta = document.createElement('div'); meta.className = 'meta';
+    const who = document.createElement('b'); who.textContent = m.n;
+    const when = document.createElement('span'); when.textContent = m.when;
+    const id = document.createElement('span'); id.textContent = '#' + m.id;
+    meta.append(who, when, id);
+    const msg = document.createElement('div'); msg.className = 'msg'; fillHighlighted(msg, m.t);
+    card.append(meta, msg);
+    if (m.r){ const tr = document.createElement('div'); tr.className = 'tr'; fillHighlighted(tr, m.r); card.append(tr); }
+    list.append(card);
+  });
+}
+
+async function search(){
+  $('findBtn').disabled = true; $('findBtn').textContent = 'Searching…';
+  try {
+    lastWords = norm($('q').value).split(/\s+/).filter(Boolean);
+    const res = await run('searchMessages', token, $('q').value, $('who').value);
+    if (!res.ok){ lock(); $('err').textContent = 'Please enter the password again.'; return; }
+    show(res);
+  } catch(e){
+    $('count').textContent = 'Something went wrong. Try again. · Algo salió mal.';
+  } finally {
+    $('findBtn').disabled = false; $('findBtn').textContent = 'Search · Buscar';
+  }
+}
+
+function lock(){
+  token = ''; store.del('mbs-token');
+  $('searchArea').hidden = true; $('lockForm').hidden = false; $('list').textContent = ''; $('count').textContent = '';
+}
+
+$('lockForm').onsubmit = async ev => {
+  ev.preventDefault();
+  $('err').textContent = '';
+  const pw = $('pw').value;
+  if (!pw) return;
+  $('goBtn').disabled = true; $('goBtn').textContent = 'Opening…';
+  try {
+    token = await tokenFrom(pw);
+    const res = await run('searchMessages', token, '', '');
+    if (!res.ok){ $('err').textContent = 'Wrong password. · Contraseña incorrecta.'; token = ''; return; }
+    if ($('remember').checked) store.set('mbs-token', token);
+    $('pw').value = '';
+    $('lockForm').hidden = true; $('searchArea').hidden = false;
+    lastWords = []; show(res); $('q').focus();
+  } catch(e){
+    $('err').textContent = 'Something went wrong. Try again.';
+  } finally {
+    $('goBtn').disabled = false; $('goBtn').textContent = 'Open · Abrir';
+  }
+};
+$('searchForm').onsubmit = ev => { ev.preventDefault(); search(); };
+$('who').onchange = search;
+$('outBtn').onclick = lock;
+
+const saved = store.get('mbs-token');
+if (saved){
+  token = saved;
+  run('searchMessages', token, '', '').then(res => {
+    if (res.ok){ $('lockForm').hidden = true; $('searchArea').hidden = false; show(res); }
+    else lock();
+  }).catch(() => {});
+}
+}
+</script>
+</body>
+</html>
