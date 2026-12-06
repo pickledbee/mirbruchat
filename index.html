@@ -446,9 +446,22 @@ $('mDelete').onclick = async () => {
   if (!entry) return;
   const before = { ...entry.m };
   entry.m.del = true; draw(entry); updateSeen();
-  try { const r = await api({action:'delete', token, id: entry.m.id, n: me.name}); if (!r.ok) throw 0; }
-  catch(e){ entry.m = before; draw(entry); alertLine(es() ? 'No se pudo borrar. Inténtalo otra vez.' : 'Couldn’t delete. Try again.'); }
+  let why = 'net';
+  try { const r = await api({action:'delete', token, id: entry.m.id, n: me.name}); if (r.ok) return; why = r.error || 'unknown'; } catch(e){}
+  entry.m = before; draw(entry); updateSeen();
+  showNote(why === 'unknown_action' ? 'Delete isn’t on the server yet. In Apps Script: Deploy > Manage deployments > pencil > Version: New version > Deploy.'
+    : why === 'not_yours' ? 'You can only delete your own messages.'
+    : why === 'net' ? 'No internet right now. Try again.'
+    : 'Couldn’t delete (' + why + '). Try again.');
 };
+function showNote(s){
+  let n = $('note');
+  if (!n){ n = document.createElement('div'); n.id = 'note'; n.setAttribute('role','alert');
+    n.style.cssText = 'position:absolute;left:12px;right:12px;top:110px;z-index:7;background:#3a1620;border:1px solid var(--red);color:#fff;border-radius:14px;padding:12px 14px;font-size:16px';
+    n.onclick = () => n.remove(); $('chat').append(n); }
+  n.textContent = s + '  (tap to close)';
+  clearTimeout(showNote.t); showNote.t = setTimeout(() => n.remove(), 12000);
+}
 function alertLine(s){ const t = $('text'); const p = t.placeholder; t.placeholder = s; setTimeout(() => t.placeholder = p, 4000); }
 
 async function toggleHeart(entry, burst){
@@ -456,7 +469,12 @@ async function toggleHeart(entry, burst){
   m.h = had ? m.h.filter(x => x !== me.name) : [...(m.h || []), me.name];
   draw(entry);
   if (burst && !had){ const b = document.createElement('div'); b.className = 'burst'; b.textContent = '❤️'; entry.el.append(b); setTimeout(() => b.remove(), 900); }
-  try { const r = await api({action:'heart', token, id: m.id, n: me.name}); if (r.ok){ m.h = r.hearts; draw(entry); } } catch(e){}
+  try {
+    const r = await api({action:'heart', token, id: m.id, n: me.name});
+    if (r.ok){ m.h = r.hearts; draw(entry); return; }
+    m.h = had ? [...m.h, me.name] : m.h.filter(x => x !== me.name); draw(entry);
+    if (r.error === 'unknown_action') showNote('Hearts aren’t on the server yet. In Apps Script: Deploy > Manage deployments > pencil > Version: New version > Deploy.');
+  } catch(e){}
 }
 
 $('viewX').onclick = () => { $('viewer').hidden = true; };
