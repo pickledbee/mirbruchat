@@ -43,6 +43,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .bar h2{margin:0;font-size:21px;font-weight:800;flex:1}
 .bar .dot{width:10px;height:10px;border-radius:50%;background:var(--sun);flex:none}
 .bar .dot.off{background:var(--blush)}
+.bar .bell{min-height:38px;min-width:42px;padding:0 8px;border-radius:10px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font-size:18px}
 .bar .lockb{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font-size:15px}
 .bar .r2{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:14px}
 .chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:999px;background:rgb(255 255 255/.22);color:#fff;border:0;font-size:14px;white-space:nowrap}
@@ -170,6 +171,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <div class="r1">
       <span class="dot" id="dot" title="Connection"></span>
       <h2>BruMir Chat</h2>
+      <button class="bell" id="bellBtn" type="button" aria-label="Message sound on or off">🔔</button>
       <button class="lockb" id="lockBtn" type="button">Lock · Bloquear</button>
     </div>
     <div class="r2">
@@ -762,6 +764,7 @@ async function poll(){
     updateSeen();
     if (!$('list').querySelector('.msg')){ const e = $('empty'); if (e) e.textContent = 'No messages yet. Say hi! · Aún no hay mensajes. ¡Saluda!'; }
     if (fresh){
+      ding();
       if (document.hidden){ unread += fresh; document.title = '(' + unread + ') BruMir Chat'; }
       try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
     }
@@ -781,6 +784,38 @@ function openChat(){
   lastDay = ''; tick(); flightTick(); poll();
   ta.placeholder = es() ? 'Mensaje…' : 'Message…';
 }
+
+/* ---------- quiet ding for new messages ---------- */
+let actx = null;
+let soundOn = store.get('mb-sound') !== 'off';
+function unlockAudio(){
+  try {
+    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
+    if (actx.state === 'suspended') actx.resume();
+  } catch(e){}
+}
+// Phones and browsers only allow sound after you've tapped the page once
+document.addEventListener('pointerdown', unlockAudio, true);
+document.addEventListener('keydown', unlockAudio, true);
+function ding(force){
+  if ((!soundOn && !force) || !actx) return;
+  try {
+    if (actx.state === 'suspended') actx.resume();
+    const t = actx.currentTime + 0.02;
+    [[1318.5, 0], [1760, 0.13]].forEach(([f, d]) => {   // two soft bell notes, E and A
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'sine'; o.frequency.value = f;
+      g.gain.setValueAtTime(0.0001, t + d);
+      g.gain.exponentialRampToValueAtTime(0.08, t + d + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.8);
+      o.connect(g); g.connect(actx.destination);
+      o.start(t + d); o.stop(t + d + 0.85);
+    });
+  } catch(e){}
+}
+function showBell(){ $('bellBtn').textContent = soundOn ? '🔔' : '🔕'; $('bellBtn').title = soundOn ? (es() ? 'Sonido activado' : 'Sound on') : (es() ? 'Sonido apagado' : 'Sound off'); }
+$('bellBtn').onclick = () => { soundOn = !soundOn; store.set('mb-sound', soundOn ? 'on' : 'off'); showBell(); unlockAudio(); if (soundOn) ding(true); };
+showBell();
 
 /* ---------- emojis ---------- */
 const ta = $('text');
