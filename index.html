@@ -859,26 +859,108 @@ $('file').onchange = async () => {
 };
 $('prevX').onclick = () => { pendingPhoto = null; $('preview').hidden = true; setSendIcon(); };
 
-/* ---------- microphone ---------- */
+/* ---------- microphone (speech to typed text) ---------- */
+// Keeps listening until you've been quiet for a few seconds (or you tap the mic again),
+// then adds capital letters, periods and question marks.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = $('micBtn');
-let rec = null;
+const IS_ANDROID = /Android/i.test(navigator.userAgent);
+const QUIET_MS = 3500;        // how long a pause means "I'm done talking"
+const FIRST_WORDS_MS = 9000;  // time allowed before you start talking
+let rec = null, dict = null;
+
+const Q_EN = /^(what|what's|where|where's|when|why|how|how's|who|who's|whose|which|is|are|am|was|were|do|does|did|can|could|would|will|should|shall|may|might|have|has|had|isn't|aren't|don't|doesn't|didn't|can't|won't|wouldn't|shouldn't)(?=[\s,]|$)/i;
+const Q_ES = /^(qué|que|cómo|como|dónde|donde|cuándo|cuando|por qué|porque|quién|quien|quiénes|cuál|cual|cuáles|cuánto|cuanto|cuánta|cuántos|cuántas|es|está|estás|estas|tienes|puedes|quieres|vas|hay|te|me|nos)(?=[\s,]|$)/i;
+const Q_ES_STRONG = /^(qué|cómo|dónde|cuándo|por qué|quién|quiénes|cuál|cuáles|cuánto|cuánta|cuántos|cuántas)(?=[\s,]|$)/i;
+function punctuate(seg, lang){
+  let t = String(seg || '').replace(/\s+/g, ' ').trim();
+  if (!t) return '';
+  if (lang === 'en') t = t.replace(/\bi\b/g, 'I').replace(/\bi'(m|ll|ve|d)\b/gi, "I'$1");
+  if (/[.!?…]$/.test(t)){ return t.charAt(0).toUpperCase() + t.slice(1); }
+  let q;
+  if (lang === 'es') q = Q_ES_STRONG.test(t) || (Q_ES.test(t) && /\b(tú|tu|usted|ustedes|verdad|no)\s*$/i.test(t)) || /\b(verdad|no)$/i.test(t) && t.split(' ').length > 2;
+  else q = Q_EN.test(t) || /\b(right|okay|ok)$/i.test(t) && t.split(' ').length > 3;
+  t = t.charAt(0).toUpperCase() + t.slice(1);
+  if (q) return (lang === 'es' && !t.startsWith('¿') ? '¿' + t : t) + '?';
+  return t + '.';
+}
 const micOff = () => { mic.classList.remove('on'); ta.placeholder = es() ? 'Mensaje…' : 'Message…'; };
-const stopMic = () => { if (rec){ try { rec.stop(); } catch(e){} } };
+const stopMic = () => { if (dict){ dict.stopped = true; } if (rec){ try { rec.stop(); } catch(e){} } };
+// Used when sending or recording: stop listening and don't add anything more to the box
+const cancelMic = () => { if (dict){ clearInterval(dict.timer); dict = null; } if (rec){ rec.onresult = rec.onend = rec.onerror = null; try { rec.abort(); } catch(e){} rec = null; } micOff(); };
+
+function showDict(live){
+  const done = dict.parts.join(' ');
+  ta.value = dict.base + done + (live ? (done ? ' ' : '') + live : '');
+  ta.dispatchEvent(new Event('input'));
+}
+function finishDict(){
+  if (!dict) return;
+  clearInterval(dict.timer);
+  showDict('');
+  dict = null; rec = null; micOff();
+}
+function startSession(){
+  if (!dict || dict.stopped){ finishDict(); return; }
+  const r = new SR();
+  rec = r;
+  r.lang = dict.lang === 'es' ? 'es-ES' : 'en-US';
+  r.interimResults = true;
+  r.continuous = true;
+  let segs = [], live = '';
+  r.onresult = e => {
+    if (!dict) return;
+    dict.lastHeard = Date.now(); dict.heardAny = true;
+    if (IS_ANDROID){
+      // Android repeats the whole sentence in each result, so only the last one counts
+      const last = e.results[e.results.length - 1];
+      segs = []; live = last[0].transcript;
+      if (last.isFinal){ segs = [live]; live = ''; }
+    } else {
+      segs = []; live = '';
+      for (let i = 0; i < e.results.length; i++){
+        const x = e.results[i];
+        if (x.isFinal) segs.push(x[0].transcript); else live += x[0].transcript;
+      }
+    }
+    showDict([...segs.map(x => x.trim()), live.trim()].filter(Boolean).join(' '));
+  };
+  r.onerror = e => {
+    if (!dict) return;
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){
+      dict.stopped = true;
+      ta.placeholder = es() ? 'Micrófono bloqueado. Permítelo en la configuración.' : 'Microphone blocked. Allow it in your browser settings.';
+    }
+  };
+  r.onend = () => {
+    if (!dict || rec !== r) return;
+    // Save what was said in this stretch, with punctuation, then keep listening if you're not done
+    const said = [...segs, live].map(x => punctuate(x, dict.lang)).filter(Boolean);
+    if (IS_ANDROID && said.length) dict.parts.push(said.join(' '));
+    else dict.parts.push(...said);
+    rec = null;
+    const quietFor = Date.now() - dict.lastHeard;
+    const limit = dict.heardAny ? QUIET_MS : FIRST_WORDS_MS;
+    if (!dict.stopped && quietFor < limit && Date.now() - dict.started < 180000) setTimeout(startSession, 120);
+    else finishDict();
+  };
+  try { r.start(); } catch(e){ finishDict(); }
+}
 if (SR){
   mic.hidden = false;
   mic.onclick = () => {
-    if (rec){ stopMic(); return; }
-    rec = new SR();
-    rec.lang = es() ? 'es-ES' : 'en-US';
-    rec.interimResults = true;
-    rec.continuous = false;
-    const base = ta.value ? ta.value.replace(/\s*$/, ' ') : '';
-    rec.onresult = e => { let w = ''; for (let i = 0; i < e.results.length; i++) w += e.results[i][0].transcript; ta.value = base + w; ta.dispatchEvent(new Event('input')); };
-    rec.onerror = e => { if (e.error === 'not-allowed' || e.error === 'service-not-allowed'){ ta.placeholder = 'Microphone blocked. Allow it in your browser settings.'; setTimeout(micOff, 4000); } };
-    rec.onend = () => { rec = null; micOff(); };
-    try { rec.start(); mic.classList.add('on'); ta.placeholder = es() ? 'Escuchando… habla ahora' : 'Listening… speak now'; }
-    catch(e){ rec = null; micOff(); }
+    if (dict){ stopMic(); return; }
+    dict = { base: ta.value ? ta.value.replace(/\s*$/, ' ') : '', parts: [], lang: me.lang, stopped: false, heardAny: false, started: Date.now(), lastHeard: Date.now() };
+    mic.classList.add('on');
+    ta.placeholder = es() ? 'Escuchando… habla con calma' : 'Listening… take your time';
+    dict.timer = setInterval(() => {
+      if (!dict) return;
+      const quietFor = Date.now() - dict.lastHeard;
+      if (quietFor > (dict.heardAny ? QUIET_MS : FIRST_WORDS_MS) || Date.now() - dict.started > 180000){
+        dict.stopped = true; if (rec){ try { rec.stop(); } catch(e){} } else finishDict();
+      }
+    }, 400);
+    startSession();
   };
 }
 
@@ -908,7 +990,7 @@ function retry(entry){ deliver(entry, entry.photo); }
 
 $('compose').onsubmit = ev => {
   ev.preventDefault();
-  stopMic();
+  cancelMic();
   const text = ta.value.trim();
   const photo = pendingPhoto;
   if (!unlocked) return;
@@ -944,7 +1026,7 @@ function recUI(state){
 }
 async function startRecording(){
   if (!canRecord){ showNote(es() ? 'Este navegador no puede grabar voz.' : 'This browser can’t record voice.'); return; }
-  stopMic();
+  cancelMic();
   try { recStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } }); }
   catch(e){ showNote(es() ? 'Micrófono bloqueado. Permítelo en la configuración del navegador.' : 'Microphone blocked. Allow it in your browser settings, then try again.'); return; }
   // AAC in MP4 plays on every phone (iPhone and Android), so try it first
@@ -1004,7 +1086,7 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-06c';
+const BUILD = '2026-12-07a';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
