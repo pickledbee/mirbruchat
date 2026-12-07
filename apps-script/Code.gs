@@ -22,7 +22,13 @@ const MAX_AUDIO = 12 * 1024 * 1024; // base64 characters (about 3 minutes)
 const FIRST_LOAD = 300;
 const MAX_RESULTS = 500;
 const PEOPLE = ['Bruce', 'Miryam'];
-const VERSION = 4;  // the chat page checks this to know the server is up to date
+const VERSION = 5;  // the chat page checks this to know the server is up to date
+
+// Phone notifications through the free ntfy app (works even when the chat is closed).
+// Each person subscribes to THEIR OWN channel name in the ntfy app. Only a short
+// "new message" alert is sent, never the words of the message.
+const CHAT_URL = 'https://pickledbee.github.io/mirbruchat/';
+const NTFY = { Bruce: 'brumir-bruce-1b4f469a5108', Miryam: 'brumir-miryam-2bdab3ef1a4d' };
 
 /* ---------- setup: builds the sheet and the photo folder ---------- */
 function setup() {
@@ -167,7 +173,7 @@ function doPost(e) {
       const photo = String(req.photo || '');
       const audio = String(req.audio || '');
       if (!name || (!text && !photo && !audio) || text.length > MAX_TEXT || tr.length > MAX_TEXT || photo.length > MAX_PHOTO || audio.length > MAX_AUDIO) return out_({ ok: false, error: 'too_big' });
-      return locked_(() => {
+      const result = locked_(() => {
         const sh = sheet_();
         const id = sh.getLastRow();
         const now = new Date();
@@ -186,8 +192,11 @@ function doPost(e) {
           voiceUrl = photoFolder_().createFile(blob).getUrl();
         }
         sh.appendRow([id, now, name, lang === 'es' ? 'Español' : 'English', safe_(text), safe_(tr), photoUrl, '', '', voiceUrl]);
-        return out_({ ok: true, id: id, at: now.toISOString() });
+        SpreadsheetApp.flush();
+        return { ok: true, id: id, at: now.toISOString(), kind: audio ? 'voice' : photo ? 'photo' : 'text' };
       });
+      if (result.ok) notifyOther_(name, result.kind);
+      return out_(result);
     }
 
     case 'photo': {
@@ -244,6 +253,29 @@ function doPost(e) {
 }
 
 /* ---------- helpers ---------- */
+function notifyOther_(from, kind) {
+  const to = from === 'Bruce' ? 'Miryam' : 'Bruce';
+  const topic = NTFY[to];
+  if (!topic) return;
+  const es = to === 'Miryam';
+  const what = kind === 'voice' ? (es ? 'un mensaje de voz' : 'a voice message')
+             : kind === 'photo' ? (es ? 'una foto' : 'a photo')
+             : (es ? 'un mensaje' : 'a message');
+  const body = (es ? from + ' te envió ' : from + ' sent you ') + what + ' 💌';
+  try {
+    UrlFetchApp.fetch('https://ntfy.sh/' + topic, {
+      method: 'post',
+      payload: Utilities.newBlob(body, 'text/plain; charset=utf-8').getBytes(),
+      headers: { 'Title': 'BruMir Chat', 'Click': CHAT_URL, 'Tags': 'love_letter', 'Priority': 'default' },
+      muteHttpExceptions: true
+    });
+  } catch (e) { /* a missed alert never stops the message */ }
+}
+
+// Run this once from the editor to send yourself a test alert
+function testNotification() { notifyOther_('Miryam', 'text'); }
+
+
 function rowOut_(r) {
   const d = r[C.at - 1] instanceof Date ? r[C.at - 1] : new Date(r[C.at - 1]);
   const del = r[C.status - 1] === 'Deleted';

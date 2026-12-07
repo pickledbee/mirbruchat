@@ -5,6 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#c84072">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="BruMir">
 <title>BruMir Chat</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
@@ -171,7 +175,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <div class="r1">
       <span class="dot" id="dot" title="Connection"></span>
       <h2>BruMir Chat</h2>
-      <button class="bell" id="bellBtn" type="button" aria-label="Message sound on or off">🔔</button>
+      <button class="bell" id="bellBtn" type="button" aria-label="Notifications on or off">🔕</button>
       <button class="lockb" id="lockBtn" type="button">Lock · Bloquear</button>
     </div>
     <div class="r2">
@@ -353,7 +357,7 @@ $('lockForm').onsubmit = async ev => {
 };
 
 $('lockBtn').onclick = () => {
-  store.del('mb-secret'); unlocked = false; token = ''; lastId = 0; rev = -1; msgs.clear(); lastDay = '';
+  store.del('mb-secret'); unlocked = false; token = ''; lastId = 0; rev = -1; msgs.clear(); lastDay = ''; poll.loaded = false;
   clearTimeout(pollTimer);
   $('list').innerHTML = '<p class="empty" id="empty">Loading… · Cargando…</p>';
   $('chat').hidden = true; $('lock').hidden = false; roomReady = true;
@@ -738,16 +742,16 @@ async function poll(){
     const res = await api({action:'list', token, after:lastId, rev, n: me.name, seen: document.hidden ? 0 : lastId});
     $('dot').classList.remove('off');
     if (!res.ok){ if (res.error === 'wrong_password' || res.error === 'no_room'){ $('lockBtn').click(); setErr('Please enter the password again. · Escribe la contraseña otra vez.'); } return; }
-    const first = lastId === 0;
+    const first = !poll.loaded; poll.loaded = true;
     const stick = nearBottom() || first;
-    let fresh = 0;
+    let fresh = 0, lastFresh = null;
     for (const it of res.items){
       lastId = Math.max(lastId, it.id);
       const m = fromServer(it);
       if (msgs.has(it.id)){ const en = msgs.get(it.id); m.localUrl = en.m.localUrl; m.localAudio = en.m.localAudio; en.m = m; draw(en); continue; }
       if (!m.del && !m.v && !m.r && m.t && m.l !== me.lang && !emojiOnly(m.t)){ try { m.r = (await translate(m.t, me.lang)).text; } catch(e){} }
       msgs.set(it.id, append(m));
-      if (!first && m.n !== me.name) fresh++;
+      if (!first && m.n !== me.name){ fresh++; lastFresh = m; }
     }
     for (const it of (res.changed || [])){
       const en = msgs.get(it.id); if (!en) continue;
@@ -764,7 +768,7 @@ async function poll(){
     updateSeen();
     if (!$('list').querySelector('.msg')){ const e = $('empty'); if (e) e.textContent = 'No messages yet. Say hi! · Aún no hay mensajes. ¡Saluda!'; }
     if (fresh){
-      ding();
+      if (lastFresh) notify(lastFresh);
       if (document.hidden){ unread += fresh; document.title = '(' + unread + ') BruMir Chat'; }
       try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
     }
@@ -785,37 +789,49 @@ function openChat(){
   ta.placeholder = es() ? 'Mensaje…' : 'Message…';
 }
 
-/* ---------- quiet ding for new messages ---------- */
-let actx = null;
-let soundOn = store.get('mb-sound') !== 'off';
-function unlockAudio(){
-  try {
-    if (!actx) actx = new (window.AudioContext || window.webkitAudioContext)();
-    if (actx.state === 'suspended') actx.resume();
-  } catch(e){}
+/* ---------- notifications ---------- */
+// Shows a phone/computer notification when a message arrives and you're not looking at the chat.
+const canNotify = 'Notification' in window;
+let notifOn = store.get('mb-notify') === 'on';
+let swReg = null;
+if ('serviceWorker' in navigator){ navigator.serviceWorker.register('sw.js').then(r => { swReg = r; }).catch(() => {}); }
+function showBell(){
+  const on = canNotify && notifOn && Notification.permission === 'granted';
+  $('bellBtn').textContent = on ? '🔔' : '🔕';
+  $('bellBtn').title = on ? (es() ? 'Notificaciones activadas' : 'Notifications on') : (es() ? 'Notificaciones apagadas' : 'Notifications off');
 }
-// Phones and browsers only allow sound after you've tapped the page once
-document.addEventListener('pointerdown', unlockAudio, true);
-document.addEventListener('keydown', unlockAudio, true);
-function ding(force){
-  if ((!soundOn && !force) || !actx) return;
-  try {
-    if (actx.state === 'suspended') actx.resume();
-    const t = actx.currentTime + 0.02;
-    [[1318.5, 0], [1760, 0.13]].forEach(([f, d]) => {   // two soft bell notes, E and A
-      const o = actx.createOscillator(), g = actx.createGain();
-      o.type = 'sine'; o.frequency.value = f;
-      g.gain.setValueAtTime(0.0001, t + d);
-      g.gain.exponentialRampToValueAtTime(0.08, t + d + 0.015);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.8);
-      o.connect(g); g.connect(actx.destination);
-      o.start(t + d); o.stop(t + d + 0.85);
-    });
-  } catch(e){}
-}
-function showBell(){ $('bellBtn').textContent = soundOn ? '🔔' : '🔕'; $('bellBtn').title = soundOn ? (es() ? 'Sonido activado' : 'Sound on') : (es() ? 'Sonido apagado' : 'Sound off'); }
-$('bellBtn').onclick = () => { soundOn = !soundOn; store.set('mb-sound', soundOn ? 'on' : 'off'); showBell(); unlockAudio(); if (soundOn) ding(true); };
+$('bellBtn').onclick = async () => {
+  if (!canNotify){
+    showNote(es() ? 'Este navegador no muestra notificaciones. En iPhone: toca Compartir y luego "Agregar a inicio", abre BruMir desde allí y toca 🔕 otra vez.' : 'This browser can’t show notifications. On iPhone: tap Share, then "Add to Home Screen", open BruMir from there and tap 🔕 again.');
+    return;
+  }
+  if (notifOn && Notification.permission === 'granted'){ notifOn = false; store.set('mb-notify', 'off'); showBell(); return; }
+  let p = Notification.permission;
+  if (p === 'default'){ try { p = await Notification.requestPermission(); } catch(e){} }
+  if (p !== 'granted'){
+    showNote(es() ? 'Las notificaciones están bloqueadas. Toca el candado junto a la dirección web y permite Notificaciones.' : 'Notifications are blocked. Tap the lock icon next to the web address and allow Notifications, then tap 🔕 again.');
+    showBell(); return;
+  }
+  notifOn = true; store.set('mb-notify', 'on'); showBell();
+  notify({ n: '', t: es() ? '¡Listo! Así se verán los mensajes nuevos.' : 'All set! New messages will show up like this.' }, true);
+};
 showBell();
+function notifyText(m){
+  if (m.v) return '🎤 ' + (es() ? 'Mensaje de voz' : 'Voice message');
+  const s = shownText(m).big || '';
+  return (m.p ? '📷 ' : '') + (s || (m.p ? (es() ? 'Foto' : 'Photo') : '')) ;
+}
+async function notify(m, test){
+  if (!canNotify || Notification.permission !== 'granted' || (!notifOn && !test)) return;
+  if (!test && !document.hidden && document.hasFocus()) return;   // you're already looking at the chat
+  const title = test ? 'BruMir Chat' : '💌 ' + m.n;
+  const opts = { body: test ? m.t : notifyText(m), tag: 'brumir', renotify: true, icon: 'icon-192.png', badge: 'icon-192.png', data: { url: location.href } };
+  try {
+    const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
+    if (reg) { await reg.showNotification(title, opts); return; }
+  } catch(e){}
+  try { const n = new Notification(title, opts); n.onclick = () => { window.focus(); n.close(); }; } catch(e){}
+}
 
 /* ---------- emojis ---------- */
 const ta = $('text');

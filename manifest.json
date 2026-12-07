@@ -1,0 +1,13 @@
+{
+  "name": "BruMir Chat",
+  "short_name": "BruMir",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#c5ede2",
+  "theme_color": "#c84072",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
