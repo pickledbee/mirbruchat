@@ -1002,6 +1002,21 @@ $('recSend').onclick = async () => {
   deliver(entry, null);
 };
 
+/* ---------- stay up to date ---------- */
+// When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
+const BUILD = '2026-12-06c';
+async function checkForUpdate(){
+  try {
+    const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
+    if (!v || v === BUILD) return;
+    const busyNow = ta.value.trim() || pendingPhoto || recorder && recorder.state === 'recording' || !$('recBar').hidden || sending > 0 || playing;
+    if (busyNow){ setTimeout(checkForUpdate, 30000); return; }
+    location.reload();
+  } catch(e){}
+}
+setInterval(checkForUpdate, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+
 /* ---------- start ---------- */
 (async () => {
   const saved = store.get('mb-secret');
