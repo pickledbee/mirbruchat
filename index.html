@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
 <meta name="robots" content="noindex, nofollow">
-<meta name="theme-color" content="#c84072">
+<meta name="theme-color" content="#dba3b0">
 <link rel="manifest" href="manifest.json">
 <link rel="apple-touch-icon" href="icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -13,7 +13,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap" rel="stylesheet">
 <style>
-:root{--bg:#c5ede2;--card:#ffffff;--field:#fff7f8;--ink:#3a2230;--mut:#86636f;--blue:#c84072;--sun:#a4d5a6;--sunink:#1f3d24;--red:#c84072;--pink:#dba3b0;--blush:#fad6d6;--line:#ecccd2;--me:#c84072;--them:#fad6d6;--danger:#a8325e}
+:root{--bg:#c5ede2;--card:#ffffff;--field:#fbfffd;--ink:#3a2230;--mut:#7d6670;--blue:#b07583;--sun:#a4d5a6;--sunink:#1f3d24;--red:#b07583;--pink:#dba3b0;--blush:#fad6d6;--line:#e3d3d7;--bruce:#a4d5a6;--miryam:#fad6d6;--danger:#9c4a5e}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 Rubik,system-ui,sans-serif;overflow:hidden}
@@ -42,15 +42,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 
 /* ----- chat screen ----- */
 .chat{height:100%;display:flex;flex-direction:column;position:relative}
-.bar{background:var(--blue);color:#fff;padding:8px 12px 8px}
+.bar{background:var(--pink);color:var(--ink);padding:8px 12px 8px}
 .bar .r1{display:flex;align-items:center;gap:10px}
 .bar h2{margin:0;font-size:21px;font-weight:800;flex:1}
-.bar .dot{width:10px;height:10px;border-radius:50%;background:var(--sun);flex:none}
-.bar .dot.off{background:var(--blush)}
-.bar .bell{min-height:38px;min-width:42px;padding:0 8px;border-radius:10px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font-size:18px}
-.bar .lockb{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid rgb(255 255 255/.4);background:transparent;color:#fff;font-size:15px}
+.bar .dot{width:10px;height:10px;border-radius:50%;background:#3f9a4c;flex:none}
+.bar .dot.off{background:#fff}
+.bar .bell{min-height:38px;min-width:42px;padding:0 8px;border-radius:10px;border:1px solid rgb(58 34 48/.25);background:rgb(255 255 255/.35);color:var(--ink);font-size:18px}
+.bar .lockb{min-height:38px;padding:0 12px;border-radius:10px;border:1px solid rgb(58 34 48/.25);background:rgb(255 255 255/.35);color:var(--ink);font-size:15px}
 .bar .r2{display:flex;gap:8px;flex-wrap:wrap;margin-top:6px;font-size:14px}
-.chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:999px;background:rgb(255 255 255/.22);color:#fff;border:0;font-size:14px;white-space:nowrap}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 10px;border-radius:999px;background:rgb(255 255 255/.5);color:var(--ink);border:0;font-size:14px;white-space:nowrap}
 .chip.count{background:var(--pink)}
 .flight{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px;width:100%;margin-top:6px;border:0;border-radius:10px;background:linear-gradient(90deg,var(--bg),var(--sun));color:var(--sunink);text-align:left;padding:4px 10px;cursor:pointer;line-height:1.3}
 .flight .t1{font-size:13px;font-weight:500}
@@ -61,13 +61,15 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .list{background:linear-gradient(rgb(197 237 226/.8),rgb(197 237 226/.8)),url('bg.jpg') center/contain no-repeat,var(--bg)}
 .empty{background:rgb(255 255 255/.85);padding:8px 14px;border-radius:12px}
 .empty{margin:auto;color:var(--mut);text-align:center;max-width:300px}
-.msg{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--them);color:var(--ink);box-shadow:0 2px 6px rgb(58 34 48/.08);align-self:flex-start;position:relative;user-select:none;-webkit-user-select:none;cursor:pointer}
-.msg.me{background:var(--me);color:#fff;align-self:flex-end;border-bottom-right-radius:6px}
+.msg{max-width:84%;padding:10px 14px;border-radius:18px;background:var(--miryam);color:var(--ink);box-shadow:0 2px 6px rgb(58 34 48/.08);align-self:flex-start;position:relative;user-select:none;-webkit-user-select:none;cursor:pointer}
+.msg.me{align-self:flex-end;border-bottom-right-radius:6px}
 .msg.them{border-bottom-left-radius:6px}
+.msg.bruce{background:var(--bruce);color:var(--sunink)}
+.msg.miryam{background:var(--miryam);color:var(--ink);border:1px solid #efc0c6}
 .msg .main{font-size:20px;white-space:pre-wrap;overflow-wrap:anywhere}
 .msg.big{background:transparent;box-shadow:none;padding:2px 4px;color:var(--ink)}
 .msg.big .main{font-size:46px;line-height:1.15}
-.msg .orig{font-size:15px;opacity:.8;margin-top:6px;padding-top:6px;border-top:1px solid rgb(58 34 48/.18);white-space:pre-wrap;overflow-wrap:anywhere}
+.msg .orig{font-size:15px;opacity:.85;margin-top:6px;padding-top:6px;border-top:1px solid rgb(58 34 48/.18);white-space:pre-wrap;overflow-wrap:anywhere}
 .msg .meta{font-size:13px;opacity:.75;margin-top:4px}
 .msg.big .meta{text-align:right}
 .msg.them.big .meta{text-align:left}
@@ -81,9 +83,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .seen{font-size:13px;color:var(--mut);align-self:flex-end;margin-top:-4px}
 .quote{border-left:4px solid var(--pink);background:rgb(58 34 48/.08);border-radius:8px;padding:4px 8px;margin:2px 0 6px;font-size:14px;line-height:1.3;cursor:pointer}
 .quote b{display:block;font-size:13px;color:var(--blue)}
-.msg.me .orig{border-top-color:rgb(255 255 255/.4)}
-.msg.me .quote{border-left-color:#fff;background:rgb(255 255 255/.18)}
-.msg.me .quote b{color:#fff}
+.msg.bruce .quote{border-left-color:#5f9e63;background:rgb(255 255 255/.4)}
+.msg.bruce .quote b{color:#2f6a36}
+.msg.miryam .quote{border-left-color:var(--pink);background:rgb(255 255 255/.45)}
 .quote span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;opacity:.9}
 .msg.flash{animation:flash 1.4s}
 @keyframes flash{0%,60%{box-shadow:0 0 0 4px var(--sun)}100%{box-shadow:none}}
@@ -148,8 +150,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 @keyframes blink{50%{opacity:.2}}
 .recbar audio{flex:1;height:44px;min-width:0}
 .voice{display:flex;align-items:center;gap:10px;min-width:190px;padding:2px 0}
-.voice button{width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:var(--blue);font-size:18px;flex:none;display:grid;place-items:center}
-.msg.them .voice button{background:var(--blue);color:#fff}
+.voice button{width:46px;height:46px;border-radius:50%;border:0;background:#fff;color:var(--sunink);font-size:18px;flex:none;display:grid;place-items:center}
+.msg.miryam .voice button{background:var(--pink);color:#fff}
+.msg.bruce .voice button{background:#fff;color:var(--sunink)}
 .voice .bars{flex:1;height:26px;display:flex;align-items:center;gap:3px}
 .voice .bars span{flex:1;background:currentColor;opacity:.35;border-radius:2px}
 .voice .bars span.on{opacity:1}
@@ -558,7 +561,7 @@ function draw(entry){
   let { m, el } = entry;
   el.textContent = '';
   const big = !m.del && !m.p && !m.v && emojiOnly(m.t);
-  el.className = 'msg ' + (m.n === me.name ? 'me' : 'them') + (m.pending ? ' pending' : '') + (m.del ? ' deleted' : '') + (big ? ' big' : '') + (m.h && m.h.length && !m.del ? ' hashearts' : '');
+  el.className = 'msg ' + (m.n === me.name ? 'me' : 'them') + (m.n === 'Bruce' ? ' bruce' : ' miryam') + (m.pending ? ' pending' : '') + (m.del ? ' deleted' : '') + (big ? ' big' : '') + (m.h && m.h.length && !m.del ? ' hashearts' : '');
   if (m.del){
     const d = document.createElement('div'); d.className = 'main'; d.textContent = es() ? 'Mensaje borrado' : 'Message deleted'; el.append(d);
   } else {
@@ -1086,7 +1089,7 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-07a';
+const BUILD = '2026-12-08a';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
