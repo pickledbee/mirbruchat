@@ -360,7 +360,7 @@ $('lockForm').onsubmit = async ev => {
 };
 
 $('lockBtn').onclick = () => {
-  store.del('mb-secret'); unlocked = false; token = ''; lastId = 0; rev = -1; msgs.clear(); lastDay = ''; poll.loaded = false;
+  store.del('mb-secret'); if (me) store.del(cacheKey()); unlocked = false; token = ''; lastId = 0; rev = -1; msgs.clear(); lastDay = ''; poll.loaded = false;
   clearTimeout(pollTimer);
   $('list').innerHTML = '<p class="empty" id="empty">Loading… · Cargando…</p>';
   $('chat').hidden = true; $('lock').hidden = false; roomReady = true;
@@ -569,7 +569,7 @@ function draw(entry){
     if (m.p){
       const img = document.createElement('img'); img.className = 'photo'; img.alt = 'Photo';
       if (m.localUrl){ img.src = m.localUrl; img.classList.add('loaded'); }
-      else if (m.id) loadPhoto(m.id).then(u => { img.src = u; img.classList.add('loaded'); }).catch(() => { img.alt = 'Photo didn’t load'; });
+      else if (m.id) loadPhoto(m.id).then(u => { const b = atBottom; img.onload = () => { if (b) toBottom(); }; img.src = u; img.classList.add('loaded'); }).catch(() => { img.alt = 'Photo didn’t load'; });
       img.onclick = ev => { ev.stopPropagation(); if (img.src){ $('viewImg').src = img.src; $('viewer').hidden = false; } };
       el.append(img);
     }
@@ -735,7 +735,31 @@ $('viewer').onclick = e => { if (e.target === $('viewer')) $('viewer').hidden = 
 
 /* ---------- checking for new messages ---------- */
 const nearBottom = () => { const l = $('list'); return l.scrollHeight - l.scrollTop - l.clientHeight < 150; };
-const toBottom = () => { const l = $('list'); l.scrollTop = l.scrollHeight; };
+const toBottom = () => { const l = $('list'); l.scrollTop = l.scrollHeight; atBottom = true; };
+let atBottom = true;
+$('list').addEventListener('scroll', () => { atBottom = nearBottom(); }, { passive: true });
+
+/* ---------- saved copy of recent messages (opens instantly next time) ---------- */
+const cacheKey = () => 'mb-cache-' + (me ? me.name : '');
+let cacheTimer = null;
+function saveCache(){
+  clearTimeout(cacheTimer);
+  cacheTimer = setTimeout(() => {
+    if (!unlocked || !me) return;
+    const items = [...msgs.values()].map(e => e.m).filter(m => m.id && !m.pending)
+      .sort((a, b) => a.id - b.id).slice(-150)
+      .map(m => ({ id: m.id, n: m.n, t: m.t, l: m.l, r: m.r, p: m.p, v: m.v, h: m.h, del: m.del, ts: m.ts, replyTo: m.replyTo }));
+    store.set(cacheKey(), JSON.stringify({ lastId, rev, items }));
+  }, 400);
+}
+function loadCache(){
+  let c = null;
+  try { c = JSON.parse(store.get(cacheKey()) || 'null'); } catch(e){}
+  if (!c || !Array.isArray(c.items) || !c.items.length) return false;
+  c.items.forEach(m => { if (!msgs.has(m.id)) msgs.set(m.id, append(m)); });
+  lastId = c.lastId || 0; rev = typeof c.rev === 'number' ? c.rev : -1;
+  return true;
+}
 
 async function poll(){
   clearTimeout(pollTimer);
@@ -752,8 +776,12 @@ async function poll(){
       lastId = Math.max(lastId, it.id);
       const m = fromServer(it);
       if (msgs.has(it.id)){ const en = msgs.get(it.id); m.localUrl = en.m.localUrl; m.localAudio = en.m.localAudio; en.m = m; draw(en); continue; }
-      if (!m.del && !m.v && !m.r && m.t && m.l !== me.lang && !emojiOnly(m.t)){ try { m.r = (await translate(m.t, me.lang)).text; } catch(e){} }
-      msgs.set(it.id, append(m));
+      const en = append(m);
+      msgs.set(it.id, en);
+      if (!m.del && !m.v && !m.r && m.t && m.l !== me.lang && !emojiOnly(m.t)){
+        // translate in the background so the chat shows up right away
+        translate(m.t, me.lang).then(t => { if (en.m === m){ m.r = t.text; const b = atBottom; draw(en); if (b) toBottom(); saveCache(); } }).catch(() => {});
+      }
       if (!first && m.n !== me.name){ fresh++; lastFresh = m; }
     }
     for (const it of (res.changed || [])){
@@ -776,6 +804,7 @@ async function poll(){
       try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
     }
     if (stick) toBottom();
+    saveCache();
   } catch(e){
     $('dot').classList.add('off');
   } finally {
@@ -788,7 +817,9 @@ document.addEventListener('visibilitychange', () => {
 
 function openChat(){
   $('lock').hidden = true; $('chat').hidden = false;
-  lastDay = ''; tick(); flightTick(); poll();
+  lastDay = ''; tick(); flightTick();
+  if (loadCache()){ updateSeen(); toBottom(); requestAnimationFrame(toBottom); }
+  poll();
   ta.placeholder = es() ? 'Mensaje…' : 'Message…';
 }
 
@@ -1089,7 +1120,7 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-08a';
+const BUILD = '2026-12-10a';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
@@ -1107,11 +1138,10 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) chec
   const saved = store.get('mb-secret');
   if (saved && me){
     try {
+      // Open right away; the first check for new messages confirms the password
       useSecret(unb64(saved));
-      const r = await api({action:'check', token});
-      if (r.ok) return openChat();
-      store.del('mb-secret');
-    } catch(e){ /* offline right now: keep the saved password */ }
+      return openChat();
+    } catch(e){ store.del('mb-secret'); }
     unlocked = false; token = '';
   }
   loadStatus();
