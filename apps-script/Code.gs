@@ -22,12 +22,13 @@ const MAX_AUDIO = 12 * 1024 * 1024; // base64 characters (about 3 minutes)
 const FIRST_LOAD = 300;
 const MAX_RESULTS = 500;
 const PEOPLE = ['Bruce', 'Miryam'];
-const VERSION = 5;  // the chat page checks this to know the server is up to date
+const VERSION = 6;  // the chat page checks this to know the server is up to date
 
 // Phone notifications through the free ntfy app (works even when the chat is closed).
 // Each person subscribes to THEIR OWN channel name in the ntfy app. Only a short
 // "new message" alert is sent, never the words of the message.
 const CHAT_URL = 'https://pickledbee.github.io/mirbruchat/';
+const QUIET_GAP_MIN = 5;  // a message after this many quiet minutes gets a loud alert; quicker replies are silent
 const NTFY = { Bruce: 'brumir-bruce-1b4f469a5108', Miryam: 'brumir-miryam-2bdab3ef1a4d' };
 
 /* ---------- setup: builds the sheet and the photo folder ---------- */
@@ -177,6 +178,9 @@ function doPost(e) {
         const sh = sheet_();
         const id = sh.getLastRow();
         const now = new Date();
+        // How long since the last message (from either of you)?
+        let gapMin = 9999;
+        if (id > 1) { const prev = sh.getRange(id, C.at).getValue(); if (prev instanceof Date) gapMin = (now - prev) / 60000; }
         let photoUrl = '';
         if (photo) {
           const type = /^image\/(jpeg|png|webp|gif)$/.test(req.type) ? req.type : 'image/jpeg';
@@ -193,9 +197,9 @@ function doPost(e) {
         }
         sh.appendRow([id, now, name, lang === 'es' ? 'Español' : 'English', safe_(text), safe_(tr), photoUrl, '', '', voiceUrl]);
         SpreadsheetApp.flush();
-        return { ok: true, id: id, at: now.toISOString(), kind: audio ? 'voice' : photo ? 'photo' : 'text' };
+        return { ok: true, id: id, at: now.toISOString(), kind: audio ? 'voice' : photo ? 'photo' : 'text', loud: gapMin >= QUIET_GAP_MIN };
       });
-      if (result.ok) notifyOther_(name, result.kind);
+      if (result.ok) notifyOther_(name, result.kind, result.loud);
       return out_(result);
     }
 
@@ -253,7 +257,7 @@ function doPost(e) {
 }
 
 /* ---------- helpers ---------- */
-function notifyOther_(from, kind) {
+function notifyOther_(from, kind, loud) {
   const to = from === 'Bruce' ? 'Miryam' : 'Bruce';
   const topic = NTFY[to];
   if (!topic) return;
@@ -262,18 +266,20 @@ function notifyOther_(from, kind) {
              : kind === 'photo' ? (es ? 'una foto' : 'a photo')
              : (es ? 'un mensaje' : 'a message');
   const body = (es ? from + ' te envió ' : from + ' sent you ') + what + ' 💌';
+  // First message after a quiet stretch: pops up with sound. Quick replies after that: silent.
+  const title = loud ? (es ? '💌 ' + from + ' te está escribiendo' : '💌 ' + from + ' is writing to you') : 'BruMir Chat';
   try {
     UrlFetchApp.fetch('https://ntfy.sh/' + topic, {
       method: 'post',
       payload: Utilities.newBlob(body, 'text/plain; charset=utf-8').getBytes(),
-      headers: { 'Title': 'BruMir Chat', 'Click': CHAT_URL, 'Tags': 'love_letter', 'Priority': 'default' },
+      headers: { 'Title': title, 'Click': CHAT_URL, 'Tags': loud ? 'love_letter,bell' : 'love_letter', 'Priority': loud ? 'high' : 'low' },
       muteHttpExceptions: true
     });
   } catch (e) { /* a missed alert never stops the message */ }
 }
 
 // Run this once from the editor to send yourself a test alert
-function testNotification() { notifyOther_('Miryam', 'text'); }
+function testNotification() { notifyOther_('Miryam', 'text', true); }
 
 
 function rowOut_(r) {

@@ -799,7 +799,12 @@ async function poll(){
     updateSeen();
     if (!$('list').querySelector('.msg')){ const e = $('empty'); if (e) e.textContent = 'No messages yet. Say hi! · Aún no hay mensajes. ¡Saluda!'; }
     if (fresh){
-      if (lastFresh) notify(lastFresh);
+      if (lastFresh){
+        // Loud only if nobody had written for 5+ minutes before this message
+        const before = [...msgs.values()].map(e => e.m).filter(x => x.id && x.id < lastFresh.id).sort((a, b) => b.id - a.id)[0];
+        const loud = !before || (lastFresh.ts - before.ts) >= 5 * 60000;
+        notify(lastFresh, false, loud);
+      }
       if (document.hidden){ unread += fresh; document.title = '(' + unread + ') BruMir Chat'; }
       try { navigator.vibrate && navigator.vibrate(60); } catch(e){}
     }
@@ -855,11 +860,12 @@ function notifyText(m){
   const s = shownText(m).big || '';
   return (m.p ? '📷 ' : '') + (s || (m.p ? (es() ? 'Foto' : 'Photo') : '')) ;
 }
-async function notify(m, test){
+async function notify(m, test, loud = true){
   if (!canNotify || Notification.permission !== 'granted' || (!notifOn && !test)) return;
   if (!test && !document.hidden && document.hasFocus()) return;   // you're already looking at the chat
   const title = test ? 'BruMir Chat' : '💌 ' + m.n;
-  const opts = { body: test ? m.t : notifyText(m), tag: 'brumir', renotify: true, icon: 'icon-192.png', badge: 'icon-192.png', data: { url: location.href } };
+  const opts = { body: test ? m.t : notifyText(m), tag: 'brumir', renotify: !!loud, silent: !loud, requireInteraction: !!loud && !test,
+    vibrate: loud ? [180, 80, 180] : undefined, icon: 'icon-192.png', badge: 'icon-192.png', data: { url: location.href } };
   try {
     const reg = swReg || (navigator.serviceWorker && await navigator.serviceWorker.getRegistration());
     if (reg) { await reg.showNotification(title, opts); return; }
@@ -1120,7 +1126,7 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-10a';
+const BUILD = '2026-12-10b';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
