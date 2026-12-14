@@ -904,7 +904,6 @@ $('prevX').onclick = () => { pendingPhoto = null; $('preview').hidden = true; se
 // then adds capital letters, periods and question marks.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = $('micBtn');
-const IS_ANDROID = /Android/i.test(navigator.userAgent);
 const QUIET_MS = 3500;        // how long a pause means "I'm done talking"
 const FIRST_WORDS_MS = 9000;  // time allowed before you start talking
 let rec = null, dict = null;
@@ -929,6 +928,21 @@ const stopMic = () => { if (dict){ dict.stopped = true; } if (rec){ try { rec.st
 // Used when sending or recording: stop listening and don't add anything more to the box
 const cancelMic = () => { if (dict){ clearInterval(dict.timer); dict = null; } if (rec){ rec.onresult = rec.onend = rec.onerror = null; try { rec.abort(); } catch(e){} rec = null; } micOff(); };
 
+const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
+function mergePieces(list){
+  const out = [];
+  for (const raw of list){
+    const t = String(raw || '').trim(); if (!t) continue;
+    const last = out[out.length - 1];
+    if (last !== undefined){
+      const a = norm(last), b = norm(t);
+      if (b === a || a.startsWith(b)) continue;            // a repeat of what we already have
+      if (b.startsWith(a)){ out[out.length - 1] = t; continue; }   // same phrase, now longer
+    }
+    out.push(t);
+  }
+  return out;
+}
 function showDict(live){
   const done = dict.parts.join(' ');
   ta.value = dict.base + done + (live ? (done ? ' ' : '') + live : '');
@@ -951,19 +965,13 @@ function startSession(){
   r.onresult = e => {
     if (!dict) return;
     dict.lastHeard = Date.now(); dict.heardAny = true;
-    if (IS_ANDROID){
-      // Android repeats the whole sentence in each result, so only the last one counts
-      const last = e.results[e.results.length - 1];
-      segs = []; live = last[0].transcript;
-      if (last.isFinal){ segs = [live]; live = ''; }
-    } else {
-      segs = []; live = '';
-      for (let i = 0; i < e.results.length; i++){
-        const x = e.results[i];
-        if (x.isFinal) segs.push(x[0].transcript); else live += x[0].transcript;
-      }
-    }
-    showDict([...segs.map(x => x.trim()), live.trim()].filter(Boolean).join(' '));
+    // Some phones send each phrase separately, others repeat everything said so far.
+    // Merge them so nothing is lost and nothing is doubled.
+    const merged = mergePieces([...e.results].map(x => x[0].transcript));
+    const lastFinal = e.results[e.results.length - 1].isFinal;
+    segs = lastFinal ? merged : merged.slice(0, -1);
+    live = lastFinal ? '' : (merged[merged.length - 1] || '');
+    showDict(merged.join(' '));
   };
   r.onerror = e => {
     if (!dict) return;
@@ -975,9 +983,9 @@ function startSession(){
   r.onend = () => {
     if (!dict || rec !== r) return;
     // Save what was said in this stretch, with punctuation, then keep listening if you're not done
-    const said = [...segs, live].map(x => punctuate(x, dict.lang)).filter(Boolean);
-    if (IS_ANDROID && said.length) dict.parts.push(said.join(' '));
-    else dict.parts.push(...said);
+    // One stretch of talking (until a pause) becomes one sentence
+    const said = [punctuate([...segs, live].filter(Boolean).join(' '), dict.lang)].filter(Boolean);
+    dict.parts.push(...said);
     rec = null;
     const quietFor = Date.now() - dict.lastHeard;
     const limit = dict.heardAny ? QUIET_MS : FIRST_WORDS_MS;
@@ -1126,7 +1134,7 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-10b';
+const BUILD = '2026-12-14a';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
