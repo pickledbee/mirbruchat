@@ -475,7 +475,7 @@ const durOf = m => { const x = /\((\d+):(\d\d)\)/.exec(m.t || ''); return x ? (+
 let playing = null;  // { audio, btn }
 
 /* ---------- voice -> words (Whisper, runs right on the phone, free) ---------- */
-let asrP = null;
+let asrP = null, asrNote = null;   // asrNote: where to also show the first-time download progress
 function getASR(){
   if (!asrP){
     asrP = (async () => {
@@ -488,7 +488,8 @@ function getASR(){
           if (p.status !== 'progress' || !p.total) return;
           files[p.file] = [p.loaded, p.total];
           let a = 0, b = 0; Object.values(files).forEach(([l, t]) => { a += l; b += t; });
-          if (b > 5e6) showNote((es() ? 'Preparando voz a texto (solo la primera vez): ' : 'Getting voice-to-text ready (first time only): ') + Math.round(100 * a / b) + '%');
+          if (b > 5e6 && asrNote) asrNote(Math.round(100 * a / b));
+          else if (b > 5e6) showNote((es() ? 'Preparando voz a texto (solo la primera vez): ' : 'Getting voice-to-text ready (first time only): ') + Math.round(100 * a / b) + '%');
         }
       });
     })().catch(e => { asrP = null; throw e; });
@@ -511,6 +512,7 @@ function transcribe(blob, lang){
   const job = txBusy.then(async () => {
     const asr = await getASR();
     const pcm = await toPCM(blob);
+    if (!pcm.some(x => Math.abs(x) > 0.008)) return '';   // silence: the model would make words up
     const out = await asr(pcm, { language: lang === 'es' ? 'spanish' : 'english', task: 'transcribe', chunk_length_s: 30, stride_length_s: 5 });
     const n = $('note'); if (n && /voice-to-text|voz a texto/.test(n.textContent)) n.remove();
     return String(out && out.text || '').trim();
@@ -941,6 +943,39 @@ $('prevX').onclick = () => { pendingPhoto = null; $('preview').hidden = true; se
 // then adds capital letters, periods and question marks.
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 const mic = $('micBtn');
+const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+// iPhone (iOS 27) speech recognition hears only the first time; after that it looks like it is listening but gets
+// silence (WebKit bug 326069). So iPhones and iPads record instead, and the words are written out on the phone.
+const APPLE = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const REC_MODE = APPLE && canRecord;
+const recMime = () => ['audio/mp4;codecs=mp4a.40.2', 'audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg;codecs=opus'].find(t => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) || '';
+// Record until stop() is called (3 minutes at most), then give back the words
+function recordTalk(lang, { onTime, onBusy }){
+  let mr = null, stream = null, timer = null, ended = false, cancelled = false;
+  const stop = () => { ended = true; if (mr && mr.state !== 'inactive') mr.stop(); };
+  const done = (async () => {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
+      if (ended) return '';
+      const type = recMime(), chunks = [];
+      mr = type ? new MediaRecorder(stream, { mimeType: type, audioBitsPerSecond: 48000 }) : new MediaRecorder(stream);
+      mr.ondataavailable = e => { if (e.data && e.data.size) chunks.push(e.data); };
+      const from = Date.now();
+      await new Promise((ok, bad) => {
+        mr.onstop = ok; mr.onerror = bad; mr.start(250); onTime(0);
+        timer = setInterval(() => { const sec = (Date.now() - from) / 1000; onTime(sec); if (sec >= 180) stop(); }, 500);
+      });
+      clearInterval(timer); stream.getTracks().forEach(t => t.stop());
+      if (cancelled || !chunks.length) return '';
+      onBusy(); await new Promise(ok => setTimeout(ok, 60));   // let the screen update first
+      const words = await transcribe(new Blob(chunks, { type: mr.mimeType || type || 'audio/mp4' }), lang);
+      return words.replace(/[\[(][^\])]{0,60}[\])]/g, ' ').replace(/\s+/g, ' ').trim();   // drop tags like [música]
+    } finally { clearInterval(timer); if (stream) stream.getTracks().forEach(t => t.stop()); }
+  })();
+  return { done, stop, cancel(){ cancelled = true; stop(); } };
+}
+const micBlocked = e => !!e && (e.name === 'NotAllowedError' || e.name === 'SecurityError');
+let micTalk = null;   // chat microphone on iPhone
 const QUIET_MS = 3500;        // how long a pause means "I'm done talking"
 const FIRST_WORDS_MS = 9000;  // time allowed before you start talking
 let rec = null, dict = null;
@@ -981,7 +1016,7 @@ function punctuate(seg, lang){
 const micOff = () => { mic.classList.remove('on'); ta.placeholder = es() ? 'Mensaje…' : 'Message…'; };
 const stopMic = () => { if (dict){ dict.stopped = true; } if (rec){ try { rec.stop(); } catch(e){} } };
 // Used when sending or recording: stop listening and don't add anything more to the box
-const cancelMic = () => { if (dict){ clearInterval(dict.timer); dict = null; } if (rec){ rec.onresult = rec.onend = rec.onerror = null; try { rec.abort(); } catch(e){} rec = null; } micOff(); };
+const cancelMic = () => { if (micTalk){ micTalk.cancel(); micTalk = null; } if (dict){ clearInterval(dict.timer); dict = null; } if (rec){ rec.onresult = rec.onend = rec.onerror = null; try { rec.abort(); } catch(e){} rec = null; } micOff(); };
 
 const norm = t => t.toLowerCase().replace(/[^\p{L}\p{N} ]/gu, '').replace(/\s+/g, ' ').trim();
 function mergePieces(list){
@@ -1049,7 +1084,26 @@ function startSession(){
   };
   try { r.start(); } catch(e){ finishDict(); }
 }
-if (SR){
+if (REC_MODE){
+  mic.hidden = false;
+  mic.onclick = async () => {
+    if (micTalk){ micTalk.stop(); return; }
+    const tell = t => { ta.placeholder = t; if (ta.value.trim()) showNote(t); };
+    const talk = micTalk = recordTalk(me.lang, {
+      onTime: sec => { if (micTalk === talk) ta.placeholder = '🔴 ' + fmtSec(sec) + (es() ? ' · Toca el micrófono al terminar' : ' · Tap the mic when done'); },
+      onBusy: () => { if (micTalk === talk){ mic.classList.remove('on'); ta.placeholder = es() ? 'Escribiendo las palabras…' : 'Writing out the words…'; } }
+    });
+    mic.classList.add('on');
+    let words = '', bad = null;
+    try { words = await talk.done; } catch(e){ bad = e; }
+    if (micTalk !== talk) return;   // cancelled meanwhile
+    micTalk = null; micOff();
+    if (words){ ta.value = (ta.value.trim() ? ta.value.replace(/\s*$/, ' ') : '') + punctuate(words, me.lang); ta.dispatchEvent(new Event('input')); }
+    else tell(micBlocked(bad) ? (es() ? 'Micrófono bloqueado. Permítelo en la configuración.' : 'Microphone blocked. Allow it in your settings.')
+      : bad ? (es() ? 'No se pudieron escribir las palabras. Inténtalo otra vez.' : 'Couldn’t write out the words. Try again.')
+      : (es() ? 'No oí nada. Inténtalo otra vez.' : 'I didn’t hear anything. Try again.'));
+  };
+} else if (SR){
   mic.hidden = false;
   mic.onclick = () => {
     if (dict){ stopMic(); return; }
@@ -1077,10 +1131,11 @@ let trRun = 0;       // goes up when the translator closes, so late answers are 
 function trUI(){
   trBtns.forEach(b => {
     const en = b.dataset.tr === 'en', on = !!trTalk && trTalk.lang === b.dataset.tr;
-    b.classList.toggle('on', on); b.disabled = !!trTalk && !on;
-    b.textContent = on ? (en ? '✓ Done' : '✓ Listo') : (en ? '🎤 English' : '🎤 Español');
+    const wait = on && trTalk.busy;
+    b.classList.toggle('on', on && !wait); b.disabled = !!trTalk && !on || wait;
+    b.textContent = wait ? (en ? '⏳ One moment' : '⏳ Un momento') : on ? (en ? '✓ Done' : '✓ Listo') : (en ? '🎤 English' : '🎤 Español');
     const sm = document.createElement('small');
-    sm.textContent = on ? (en ? 'Tap when you finish' : 'Toca al terminar') : (en ? 'Tap and talk' : 'Toca y habla');
+    sm.textContent = wait ? (en ? 'Writing the words' : 'Escribiendo') : on ? (en ? 'Tap when you finish' : 'Toca al terminar') : (en ? 'Tap and talk' : 'Toca y habla');
     b.append(sm);
   });
 }
@@ -1142,7 +1197,7 @@ async function trAnswer(text, lang){
 function trEnd(k){
   if (trTalk !== k) return;
   if (k.segs.length) k.raw.push(k.segs.join(' '));
-  clearTimeout(k.limit); trTalk = null;
+  clearTimeout(k.limit); trTalk = null; asrNote = null;
   if (k.rec){ k.rec.onresult = k.rec.onerror = k.rec.onend = null; try { k.rec.abort(); } catch(e){} }
   const text = [...k.parts, punctuate(k.segs.join(' '), k.lang)].filter(Boolean).join(' ');
   trNow(k.error || (text ? '' : k.lang === 'es' ? 'No oí nada. Inténtalo otra vez.' : 'I didn’t hear anything. Try again.'));
@@ -1156,12 +1211,12 @@ let trSel = { s: 0, e: 0 };   // where new words go; when s and e differ, those 
 let trUndos = [];
 function trFit(){ const t = $('trText'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; }
 function trEditUI(){
-  const sp = trLang === 'es', on = !!trTalk, t = $('trText'), m = $('trMic');
+  const sp = trLang === 'es', on = !!trTalk, wait = on && !!trTalk.busy, t = $('trText'), m = $('trMic');
   let pick = t.value.slice(trSel.s, trSel.e).trim(); if (pick.length > 18) pick = pick.slice(0, 17) + '…';
   $('trLbl').textContent = on ? (sp ? 'Escuchando… habla con calma' : 'Listening… take your time')
     : sp ? '✏️ Toca una palabra para cambiarla: dila o escríbela' : '✏️ Tap a word to change it: say it or type it';
-  m.classList.toggle('on', on);
-  m.textContent = on ? (sp ? '✓ Listo' : '✓ Done') : pick ? (sp ? '🎤 Cambiar “' : '🎤 Replace “') + pick + '”' : sp ? '🎤 Decir más' : '🎤 Say more';
+  m.classList.toggle('on', on && !wait); m.disabled = wait;
+  m.textContent = wait ? (sp ? '⏳ Un momento' : '⏳ One moment') : on ? (sp ? '✓ Listo' : '✓ Done') : pick ? (sp ? '🎤 Cambiar “' : '🎤 Replace “') + pick + '”' : sp ? '🎤 Decir más' : '🎤 Say more';
   $('trUndo').textContent = sp ? '↶ Deshacer' : '↶ Undo'; $('trUndo').hidden = !trUndos.length;
   $('trDrop').textContent = sp ? '✕ Borrar' : '✕ Discard';
   $('trGo').textContent = sp ? 'Traducir ➤' : 'Translate ➤';
@@ -1176,6 +1231,8 @@ function trReview(text, lang){
 }
 function trEditOff(){ trUndos = []; $('trText').value = ''; $('trEdit').hidden = true; $('trBtns').hidden = false; }
 // Fit newly spoken words into the text: a whole new sentence gets a capital and a period, a changed word doesn't
+const smallStart = (said, picked, w) => EVERYDAY.en.has(w) || EVERYDAY.es.has(w) ||
+  (REC_MODE && !/^\p{Lu}/u.test(picked) && !Object.keys(PEOPLE).some(n => said.startsWith(n)));   // recorded words always arrive with a capital
 function fitSpoken(before, picked, after, raw, lang){
   const b = before.trimEnd(), a = after.trimStart();
   const starts = !b || /[.!?…¿¡]$/.test(b);
@@ -1185,7 +1242,7 @@ function fitSpoken(before, picked, after, raw, lang){
   else {
     const said = raw.join(' ').trim(), w = said.split(' ')[0].toLowerCase();
     t = punctuate(said, lang).replace(/[.!?…]+$/, '').replace(/^¿/, '');
-    if (!starts && !(lang === 'en' && /^i('|’|$)/.test(w))) t = (EVERYDAY[lang].has(w) ? said.charAt(0).toLowerCase() : said.charAt(0)) + t.slice(1);
+    if (!starts && !(lang === 'en' && /^i('|’|$)/.test(w))) t = (smallStart(said, picked, w) ? said.charAt(0).toLowerCase() : said.charAt(0)) + t.slice(1);
   }
   const head = b + (b && !/[¿¡]$/.test(b) ? ' ' : '') + t;
   return { text: head + (a && !/^[,.;:!?…]/.test(a) ? ' ' : '') + a, at: head.length };
@@ -1201,7 +1258,7 @@ function trEditDone(k){
   const r = fitSpoken(before, picked, after, raw, k.lang); trSet(r.text, r.at);
 }
 $('trMic').onclick = () => {
-  trPrime();
+  trHush();
   if (trTalk) return trStop(trTalk);
   const v = $('trText').value; $('trText').blur();
   trStart(trLang, { before: v.slice(0, trSel.s), picked: v.slice(trSel.s, trSel.e), after: v.slice(trSel.e) });
@@ -1251,16 +1308,33 @@ function trListen(k){
   };
   try { r.start(); } catch(e){ k.error = 'The microphone couldn’t start. · No se pudo iniciar el micrófono.'; trEnd(k); }
 }
+// iPhone: record, then write out the words
+function trRecord(k){
+  const sp = k.lang === 'es', live = () => trTalk === k;
+  const tell = t => { if (!live()) return; if (k.edit) $('trLbl').textContent = t; else trNow(t); };
+  asrNote = pct => { if (live() && k.busy) tell((sp ? 'Preparando la voz (solo la primera vez): ' : 'Getting voice ready (first time only): ') + pct + '%'); };
+  k.talk = recordTalk(k.lang, {
+    onTime: sec => tell('🔴 ' + fmtSec(sec) + (sp ? ' · Escuchando… habla con calma' : ' · Listening… take your time')),
+    onBusy: () => { if (!live()) return; k.busy = true; trUI(); if (k.edit) trEditUI(); tell(sp ? '📝 Escribiendo las palabras…' : '📝 Writing out the words…'); }
+  });
+  k.talk.done.then(words => { if (words){ k.raw.push(words); k.parts.push(punctuate(words, k.lang)); } }, e => {
+    k.error = micBlocked(e) ? (sp ? 'Micrófono bloqueado. Permítelo en la configuración.' : 'Microphone blocked. Allow it in your settings.')
+      : (sp ? 'No se pudieron escribir las palabras. Inténtalo otra vez.' : 'Couldn’t write out the words. Try again.');
+  }).then(() => trEnd(k));
+}
 function trStop(k){
   if (trTalk !== k) return;
+  if (k.talk){ k.talk.stop(); return; }
   k.stopped = true;
   if (k.rec) try { k.rec.stop(); } catch(e){}
   setTimeout(() => trEnd(k), 1500);   // in case the phone never says it stopped
 }
 // iPhone only speaks later if speech was first started by a tap
 function trPrime(){ try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch(e){} }
+// Before listening, only silence the voice: starting to speak while the microphone opens can make a phone deaf
+function trHush(){ try { speechSynthesis.cancel(); } catch(e){} }
 trBtns.forEach(b => b.onclick = () => {
-  trPrime();
+  trHush();
   if (trTalk) return trStop(trTalk);
   trStart(b.dataset.tr, null);
 });
@@ -1268,15 +1342,18 @@ function trStart(lang, edit){
   const k = trTalk = { lang, edit, parts: [], raw: [], segs: [], rec: null, stopped: false, error: '' };
   k.limit = setTimeout(() => trStop(k), TR_MAX_MS);
   trNow(edit ? '' : lang === 'es' ? 'Escuchando… habla con calma' : 'Listening… take your time');
-  trUI(); if (edit) trEditUI(); trListen(k);
+  trUI(); if (edit) trEditUI();
+  if (REC_MODE) trRecord(k); else trListen(k);
 }
-if (SR) $('trOpen').hidden = false;
+if (SR || REC_MODE) $('trOpen').hidden = false;
 $('trOpen').onclick = () => {
   cancelMic(); if (playing && !playing.audio.paused){ playing.audio.pause(); playing.btn.textContent = '▶'; }
   trHint(); trNow(''); trUI(); $('trBox').hidden = false;
+  if (REC_MODE){ asrNote = () => {}; getASR().catch(() => {}); }   // get voice ready while they read the screen
 };
 $('trClose').onclick = () => {
-  const k = trTalk; trTalk = null; trRun++;
+  const k = trTalk; trTalk = null; trRun++; asrNote = null;
+  if (k && k.talk) k.talk.cancel();
   if (k){ clearTimeout(k.limit); if (k.rec){ k.rec.onresult = k.rec.onerror = k.rec.onend = null; try { k.rec.abort(); } catch(e){} } }
   try { speechSynthesis.cancel(); } catch(e){}
   trEditOff(); $('trBox').hidden = true; $('trList').textContent = '';
@@ -1308,6 +1385,7 @@ function retry(entry){ deliver(entry, entry.photo); }
 
 $('compose').onsubmit = ev => {
   ev.preventDefault();
+  if (micTalk){ micTalk.stop(); return; }   // still talking: finish the words first, then send
   cancelMic();
   const text = ta.value.trim();
   const photo = pendingPhoto;
@@ -1324,7 +1402,6 @@ $('compose').onsubmit = ev => {
 };
 
 /* ---------- voice messages ---------- */
-const canRecord = !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
 function setSendIcon(){
   const rec = canRecord && !ta.value.trim() && !pendingPhoto;
   $('sendBtn').classList.toggle('rec', rec);
@@ -1404,12 +1481,12 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-31d';
+const BUILD = '2026-12-31e';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
     if (!v || v === BUILD) return;
-    const busyNow = ta.value.trim() || pendingPhoto || recorder && recorder.state === 'recording' || !$('recBar').hidden || sending > 0 || playing || !$('trBox').hidden;
+    const busyNow = micTalk || ta.value.trim() || pendingPhoto || recorder && recorder.state === 'recording' || !$('recBar').hidden || sending > 0 || playing || !$('trBox').hidden;
     if (busyNow){ setTimeout(checkForUpdate, 30000); return; }
     location.reload();
   } catch(e){}
