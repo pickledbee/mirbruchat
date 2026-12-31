@@ -171,6 +171,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .trbtns button small{display:block;font-size:14px;font-weight:500}
 .trbtns button:disabled{opacity:.4}
 .trbtns button.on{background:var(--red);color:#fff;animation:pulse 1.2s infinite}
+.tredit{padding:10px 10px calc(12px + env(safe-area-inset-bottom));background:var(--card);border-top:1px solid var(--line)}
+.tredit label{display:block;margin:0 4px 6px;font-size:15px;color:var(--mut)}
+.tredit textarea{display:block;width:100%;min-height:84px;max-height:32vh;resize:none;border-radius:16px;border:2px solid var(--blue);background:var(--field);color:var(--ink);padding:12px;font:20px/1.4 Rubik,system-ui,sans-serif}
+.tredit .row{display:flex;gap:10px;margin-top:10px}
+.tredit button{min-height:60px;border-radius:16px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 18px;font-size:17px}
+.tredit #trGo{flex:1;border:0;background:var(--sun);color:var(--sunink);font-weight:800;font-size:19px}
 /* bottom sheet + dialogs */
 .shade{position:absolute;inset:0;background:rgb(58 34 48/.45);display:flex;align-items:flex-end;justify-content:center;z-index:5}
 .sheet{width:100%;max-width:520px;background:var(--card);border-radius:20px 20px 0 0;padding:10px 12px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px}
@@ -264,7 +270,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <div class="bar"><div class="r1"><h2>🗣️ Translator · Traductor</h2><button class="lockb" id="trClose" type="button">Close · Cerrar</button></div></div>
     <div class="list" id="trList" aria-live="polite"></div>
     <p class="trnow" id="trNow" hidden></p>
-    <div class="trbtns"><button type="button" data-tr="en"></button><button type="button" data-tr="es"></button></div>
+    <div class="tredit" id="trEdit" hidden>
+      <label for="trText" id="trLbl"></label>
+      <textarea id="trText"></textarea>
+      <div class="row"><button type="button" id="trDrop"></button><button type="button" id="trGo"></button></div>
+    </div>
+    <div class="trbtns" id="trBtns"><button type="button" data-tr="en"></button><button type="button" data-tr="es"></button></div>
   </div>
 
   <div class="viewer" id="viewer" hidden><img id="viewImg" alt="Photo"><button type="button" id="viewX">Close ✕</button></div>
@@ -1054,7 +1065,7 @@ if (SR){
 
 /* ---------- live translator (face to face) ---------- */
 // Tap your language, talk as long as you like, tap again when done. Pauses never cut you off.
-// The other language is then shown and spoken. Nothing is sent to the chat or saved.
+// You can fix the words first; then the other language is shown and spoken. Nothing is sent to the chat or saved.
 const TR_MAX_MS = 9 * 60000;
 const trBtns = [...document.querySelectorAll('[data-tr]')];
 let trTalk = null;   // the person talking now: { lang, parts, segs, rec, stopped, error, limit }
@@ -1074,7 +1085,7 @@ function trNow(text){
 }
 function trHint(){
   const p = document.createElement('p'); p.className = 'empty';
-  p.textContent = 'Tap your language, talk, then tap Done. · Toca tu idioma, habla y luego toca Listo.';
+  p.textContent = 'Tap your language, talk, then tap Done. You can fix the words before translating. · Toca tu idioma, habla y luego toca Listo. Puedes corregir las palabras antes de traducir.';
   $('trList').replaceChildren(p);
 }
 // Phones can cut off long speech, so say it one sentence at a time
@@ -1131,8 +1142,27 @@ function trEnd(k){
   const text = [...k.parts, punctuate(k.segs.join(' '), k.lang)].filter(Boolean).join(' ');
   trNow(k.error || (text ? '' : k.lang === 'es' ? 'No oí nada. Inténtalo otra vez.' : 'I didn’t hear anything. Try again.'));
   trUI();
-  if (text) trAnswer(text, k.lang);
+  if (text) trReview(text, k.lang);
 }
+// Show what the phone heard so it can be corrected before it is translated
+let trLang = 'en';
+function trFit(){ const t = $('trText'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; }
+function trReview(text, lang){
+  const sp = lang === 'es'; trLang = lang;
+  $('trLbl').textContent = sp ? '✏️ Toca el texto para corregirlo' : '✏️ Tap the words to fix them';
+  $('trDrop').textContent = sp ? '✕ Borrar' : '✕ Discard';
+  $('trGo').textContent = sp ? 'Traducir ➤' : 'Translate ➤';
+  $('trText').lang = lang; $('trText').value = text;
+  $('trBtns').hidden = true; $('trEdit').hidden = false; trFit();
+  $('trList').scrollTop = $('trList').scrollHeight;
+}
+function trEditOff(){ $('trText').value = ''; $('trGo').disabled = false; $('trEdit').hidden = true; $('trBtns').hidden = false; }
+$('trText').oninput = () => { trFit(); $('trGo').disabled = !$('trText').value.trim(); };
+$('trDrop').onclick = () => { trEditOff(); trNow(''); };
+$('trGo').onclick = () => {
+  const text = $('trText').value.trim(); if (!text) return;
+  trPrime(); trEditOff(); trNow(''); trAnswer(text, trLang);
+};
 function trListen(k){
   if (trTalk !== k) return;
   if (k.stopped) return trEnd(k);
@@ -1161,9 +1191,10 @@ function trStop(k){
   if (k.rec) try { k.rec.stop(); } catch(e){}
   setTimeout(() => trEnd(k), 1500);   // in case the phone never says it stopped
 }
+// iPhone only speaks later if speech was first started by a tap
+function trPrime(){ try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch(e){} }
 trBtns.forEach(b => b.onclick = () => {
-  // iPhone only speaks later if speech was first started by a tap
-  try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch(e){}
+  trPrime();
   if (trTalk) return trStop(trTalk);
   const k = trTalk = { lang: b.dataset.tr, parts: [], segs: [], rec: null, stopped: false, error: '' };
   k.limit = setTimeout(() => trStop(k), TR_MAX_MS);
@@ -1179,7 +1210,7 @@ $('trClose').onclick = () => {
   const k = trTalk; trTalk = null; trRun++;
   if (k){ clearTimeout(k.limit); if (k.rec){ k.rec.onresult = k.rec.onerror = k.rec.onend = null; try { k.rec.abort(); } catch(e){} } }
   try { speechSynthesis.cancel(); } catch(e){}
-  $('trBox').hidden = true; $('trList').textContent = '';
+  trEditOff(); $('trBox').hidden = true; $('trList').textContent = '';
 };
 
 /* ---------- sending ---------- */
@@ -1304,7 +1335,7 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-31b';
+const BUILD = '2026-12-31c';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
