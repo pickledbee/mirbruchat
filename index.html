@@ -933,8 +933,26 @@ let rec = null, dict = null;
 const Q_EN = /^(what|what's|where|where's|when|why|how|how's|who|who's|whose|which|is|are|am|was|were|do|does|did|can|could|would|will|should|shall|may|might|have|has|had|isn't|aren't|don't|doesn't|didn't|can't|won't|wouldn't|shouldn't)(?=[\s,]|$)/i;
 const Q_ES = /^(qué|que|cómo|como|dónde|donde|cuándo|cuando|por qué|porque|quién|quien|quiénes|cuál|cual|cuáles|cuánto|cuanto|cuánta|cuántos|cuántas|es|está|estás|estas|tienes|puedes|quieres|vas|hay|te|me|nos)(?=[\s,]|$)/i;
 const Q_ES_STRONG = /^(qué|cómo|dónde|cuándo|por qué|quién|quiénes|cuál|cuáles|cuánto|cuánta|cuántos|cuántas)(?=[\s,]|$)/i;
+// Phones sometimes write a plain sentence like a movie title ("We Have No Agenda"), and the translator then
+// leaves it alone as if it were a name. Put the everyday words back in small letters; names keep their capitals.
+const EVERYDAY = {
+  en: new Set("a an the and or but so if of to in on at for from with about up out no not yes i you he she it we they me him her us them my your his our their this that these those there here what where when why how who is are am was were be been do does did done have has had can can't could would should don't doesn't didn't won't isn't aren't i'm i'll i've i'd you're you'll we're we'll we've they're it's that's let's go going get got want need like love know think see come make take say tell just really very all any some now then too also".split(' ')),
+  es: new Set("el la los las un una unos unas y o pero si de del a al en con por para sin sobre no sí yo tú él ella nosotros ellos ellas me te se nos lo le les mi tu su mis tus sus este esta esto ese esa eso qué que cómo como dónde donde cuándo cuando quién es son soy eres somos está están estoy estás estamos era fue ser estar he has ha hemos hay tengo tienes tiene tenemos tienen quiero quieres quiere queremos puedo puedes puede podemos voy vas va vamos ir hacer muy más todo nada algo ahora también aquí allí".split(' '))
+};
+function untitle(t, lang){
+  const words = t.split(' '), common = EVERYDAY[lang === 'es' ? 'es' : 'en'];
+  const isCap = w => /^\p{Lu}[\p{Ll}'’]*[,;:.!?…]*$/u.test(w);
+  const isCommon = w => common.has(w.toLowerCase().replace('’', "'").replace(/[^\p{L}']/gu, ''));
+  for (let i = 0; i < words.length; i++){
+    let j = i; while (j < words.length && isCap(words[j])) j++;
+    // Two or more everyday words with capitals side by side: a title-style sentence, not a name
+    if (words.slice(i, j).filter(isCommon).length > 1) for (let k = i; k < j; k++) if (isCommon(words[k])) words[k] = words[k].toLowerCase();
+    i = j;
+  }
+  return words.join(' ').replace(/([.!?…] )(\p{Ll})/gu, (x, a, b) => a + b.toUpperCase());
+}
 function punctuate(seg, lang){
-  let t = String(seg || '').replace(/\s+/g, ' ').trim();
+  let t = untitle(String(seg || '').replace(/\s+/g, ' ').trim(), lang);
   if (!t) return '';
   if (lang === 'en') t = t.replace(/\bi\b/g, 'I').replace(/\bi'(m|ll|ve|d)\b/gi, "I'$1");
   if (/[.!?…]$/.test(t)){ return t.charAt(0).toUpperCase() + t.slice(1); }
@@ -1286,7 +1304,7 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-31a';
+const BUILD = '2026-12-31b';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
