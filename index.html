@@ -176,6 +176,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .tredit textarea{display:block;width:100%;min-height:84px;max-height:32vh;resize:none;border-radius:16px;border:2px solid var(--blue);background:var(--field);color:var(--ink);padding:12px;font:20px/1.4 Rubik,system-ui,sans-serif}
 .tredit .row{display:flex;gap:10px;margin-top:10px}
 .tredit button{min-height:60px;border-radius:16px;border:1px solid var(--line);background:var(--field);color:var(--ink);padding:0 18px;font-size:17px}
+.tredit button:disabled{opacity:.4}
+.tredit #trMic{flex:1;border:2px solid var(--blue);font-weight:700;overflow-wrap:anywhere}
+.tredit #trMic.on{background:var(--red);border-color:var(--red);color:#fff;animation:pulse 1.2s infinite}
 .tredit #trGo{flex:1;border:0;background:var(--sun);color:var(--sunink);font-weight:800;font-size:19px}
 /* bottom sheet + dialogs */
 .shade{position:absolute;inset:0;background:rgb(58 34 48/.45);display:flex;align-items:flex-end;justify-content:center;z-index:5}
@@ -273,6 +276,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     <div class="tredit" id="trEdit" hidden>
       <label for="trText" id="trLbl"></label>
       <textarea id="trText"></textarea>
+      <div class="row"><button type="button" id="trMic"></button><button type="button" id="trUndo" hidden></button></div>
       <div class="row"><button type="button" id="trDrop"></button><button type="button" id="trGo"></button></div>
     </div>
     <div class="trbtns" id="trBtns"><button type="button" data-tr="en"></button><button type="button" data-tr="es"></button></div>
@@ -1137,30 +1141,91 @@ async function trAnswer(text, lang){
 }
 function trEnd(k){
   if (trTalk !== k) return;
+  if (k.segs.length) k.raw.push(k.segs.join(' '));
   clearTimeout(k.limit); trTalk = null;
   if (k.rec){ k.rec.onresult = k.rec.onerror = k.rec.onend = null; try { k.rec.abort(); } catch(e){} }
   const text = [...k.parts, punctuate(k.segs.join(' '), k.lang)].filter(Boolean).join(' ');
   trNow(k.error || (text ? '' : k.lang === 'es' ? 'No oí nada. Inténtalo otra vez.' : 'I didn’t hear anything. Try again.'));
   trUI();
+  if (k.edit) return trEditDone(k);
   if (text) trReview(text, k.lang);
 }
 // Show what the phone heard so it can be corrected before it is translated
 let trLang = 'en';
+let trSel = { s: 0, e: 0 };   // where new words go; when s and e differ, those words are replaced
+let trUndos = [];
 function trFit(){ const t = $('trText'); t.style.height = 'auto'; t.style.height = t.scrollHeight + 4 + 'px'; }
-function trReview(text, lang){
-  const sp = lang === 'es'; trLang = lang;
-  $('trLbl').textContent = sp ? '✏️ Toca el texto para corregirlo' : '✏️ Tap the words to fix them';
+function trEditUI(){
+  const sp = trLang === 'es', on = !!trTalk, t = $('trText'), m = $('trMic');
+  let pick = t.value.slice(trSel.s, trSel.e).trim(); if (pick.length > 18) pick = pick.slice(0, 17) + '…';
+  $('trLbl').textContent = on ? (sp ? 'Escuchando… habla con calma' : 'Listening… take your time')
+    : sp ? '✏️ Toca una palabra para cambiarla: dila o escríbela' : '✏️ Tap a word to change it: say it or type it';
+  m.classList.toggle('on', on);
+  m.textContent = on ? (sp ? '✓ Listo' : '✓ Done') : pick ? (sp ? '🎤 Cambiar “' : '🎤 Replace “') + pick + '”' : sp ? '🎤 Decir más' : '🎤 Say more';
+  $('trUndo').textContent = sp ? '↶ Deshacer' : '↶ Undo'; $('trUndo').hidden = !trUndos.length;
   $('trDrop').textContent = sp ? '✕ Borrar' : '✕ Discard';
   $('trGo').textContent = sp ? 'Traducir ➤' : 'Translate ➤';
-  $('trText').lang = lang; $('trText').value = text;
-  $('trBtns').hidden = true; $('trEdit').hidden = false; trFit();
+  $('trUndo').disabled = $('trDrop').disabled = on; $('trGo').disabled = on || !t.value.trim();
+  t.readOnly = on; trFit();
+}
+function trSet(text, at){ $('trText').value = text; trSel = { s: at, e: at }; trEditUI(); }
+function trReview(text, lang){
+  trLang = lang; trUndos = []; $('trText').lang = lang;
+  $('trBtns').hidden = true; $('trEdit').hidden = false; trSet(text, text.length);
   $('trList').scrollTop = $('trList').scrollHeight;
 }
-function trEditOff(){ $('trText').value = ''; $('trGo').disabled = false; $('trEdit').hidden = true; $('trBtns').hidden = false; }
-$('trText').oninput = () => { trFit(); $('trGo').disabled = !$('trText').value.trim(); };
+function trEditOff(){ trUndos = []; $('trText').value = ''; $('trEdit').hidden = true; $('trBtns').hidden = false; }
+// Fit newly spoken words into the text: a whole new sentence gets a capital and a period, a changed word doesn't
+function fitSpoken(before, picked, after, raw, lang){
+  const b = before.trimEnd(), a = after.trimStart();
+  const starts = !b || /[.!?…¿¡]$/.test(b);
+  const whole = starts && !/[¿¡]$/.test(b) && (picked ? /[.!?…]\s*$/.test(picked) || (!b && !a) : !a || /^[\p{Lu}¿¡]/u.test(a));
+  let t;
+  if (whole) t = raw.map(x => punctuate(x, lang)).join(' ');
+  else {
+    const said = raw.join(' ').trim(), w = said.split(' ')[0].toLowerCase();
+    t = punctuate(said, lang).replace(/[.!?…]+$/, '').replace(/^¿/, '');
+    if (!starts && !(lang === 'en' && /^i('|’|$)/.test(w))) t = (EVERYDAY[lang].has(w) ? said.charAt(0).toLowerCase() : said.charAt(0)) + t.slice(1);
+  }
+  const head = b + (b && !/[¿¡]$/.test(b) ? ' ' : '') + t;
+  return { text: head + (a && !/^[,.;:!?…]/.test(a) ? ' ' : '') + a, at: head.length };
+}
+function trEditShow(k, raw){
+  const { before, picked, after } = k.edit;
+  $('trText').value = raw.length ? fitSpoken(before, picked, after, raw, k.lang).text : before + picked + after; trFit();
+}
+function trEditDone(k){
+  const { before, picked, after } = k.edit, old = before + picked + after, raw = k.raw.filter(x => x.trim());
+  if (!raw.length){ $('trText').value = old; return trEditUI(); }   // heard nothing: leave the words as they were
+  trUndos.push(old);
+  const r = fitSpoken(before, picked, after, raw, k.lang); trSet(r.text, r.at);
+}
+$('trMic').onclick = () => {
+  trPrime();
+  if (trTalk) return trStop(trTalk);
+  const v = $('trText').value; $('trText').blur();
+  trStart(trLang, { before: v.slice(0, trSel.s), picked: v.slice(trSel.s, trSel.e), after: v.slice(trSel.e) });
+};
+$('trUndo').onclick = () => { if (trUndos.length){ const v = trUndos.pop(); trNow(''); trSet(v, v.length); } };
+const trReadSel = () => { const t = $('trText'); if (trTalk || document.activeElement !== t) return; trSel = { s: t.selectionStart, e: t.selectionEnd }; trEditUI(); };
+document.addEventListener('selectionchange', trReadSel);
+['select', 'keyup', 'input'].forEach(n => $('trText').addEventListener(n, trReadSel));
+// One tap picks the whole word, ready to be said or typed again. A second tap on it puts the cursor there instead.
+let trPicked = null;
+$('trText').addEventListener('blur', () => { trPicked = null; });
+$('trText').addEventListener('click', () => {
+  const t = $('trText'), v = t.value, at = t.selectionStart;
+  if (trTalk || at !== t.selectionEnd) return;
+  const isW = c => !!c && /[\p{L}\p{N}'’-]/u.test(c);
+  let s = at, e = at; while (isW(v[s - 1])) s--; while (isW(v[e])) e++;
+  const again = trPicked && trPicked.v === v && trPicked.s === s && trPicked.e === e;
+  trPicked = null;
+  if (s < e && at < v.length && !again){ t.setSelectionRange(s, e); trPicked = { v, s, e }; }
+  trReadSel();
+});
 $('trDrop').onclick = () => { trEditOff(); trNow(''); };
 $('trGo').onclick = () => {
-  const text = $('trText').value.trim(); if (!text) return;
+  const text = $('trText').value.trim(); if (!text || trTalk) return;
   trPrime(); trEditOff(); trNow(''); trAnswer(text, trLang);
 };
 function trListen(k){
@@ -1170,7 +1235,7 @@ function trListen(k){
   r.lang = k.lang === 'es' ? 'es-ES' : 'en-US'; r.interimResults = true; r.continuous = true;
   r.onresult = e => {
     k.segs = mergePieces([...e.results].map(x => x[0].transcript));
-    trNow([...k.parts, ...k.segs].join(' '));
+    if (k.edit) trEditShow(k, [...k.raw, ...k.segs]); else trNow([...k.parts, ...k.segs].join(' '));
   };
   r.onerror = e => {
     if (e.error === 'no-speech' || e.error === 'aborted') return;   // just a pause: keep listening
@@ -1180,6 +1245,7 @@ function trListen(k){
   };
   r.onend = () => {
     // The phone ends a stretch at every pause: keep the words and go on listening until Done is tapped
+    if (k.segs.length) k.raw.push(k.segs.join(' '));
     k.parts.push(...[punctuate(k.segs.join(' '), k.lang)].filter(Boolean)); k.segs = []; k.rec = null;
     if (k.stopped) trEnd(k); else setTimeout(() => trListen(k), 120);
   };
@@ -1196,11 +1262,14 @@ function trPrime(){ try { speechSynthesis.cancel(); speechSynthesis.speak(new Sp
 trBtns.forEach(b => b.onclick = () => {
   trPrime();
   if (trTalk) return trStop(trTalk);
-  const k = trTalk = { lang: b.dataset.tr, parts: [], segs: [], rec: null, stopped: false, error: '' };
-  k.limit = setTimeout(() => trStop(k), TR_MAX_MS);
-  trNow(k.lang === 'es' ? 'Escuchando… habla con calma' : 'Listening… take your time');
-  trUI(); trListen(k);
+  trStart(b.dataset.tr, null);
 });
+function trStart(lang, edit){
+  const k = trTalk = { lang, edit, parts: [], raw: [], segs: [], rec: null, stopped: false, error: '' };
+  k.limit = setTimeout(() => trStop(k), TR_MAX_MS);
+  trNow(edit ? '' : lang === 'es' ? 'Escuchando… habla con calma' : 'Listening… take your time');
+  trUI(); if (edit) trEditUI(); trListen(k);
+}
 if (SR) $('trOpen').hidden = false;
 $('trOpen').onclick = () => {
   cancelMic(); if (playing && !playing.audio.paused){ playing.audio.pause(); playing.btn.textContent = '▶'; }
@@ -1335,7 +1404,7 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-31c';
+const BUILD = '2026-12-31d';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
