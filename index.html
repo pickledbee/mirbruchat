@@ -159,6 +159,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
 .vtx .main{font-size:19px;margin-top:6px;white-space:pre-wrap;overflow-wrap:anywhere}
 .vtx .busy{font-size:14px;opacity:.8;font-style:italic;margin-top:6px}
 .voice .tm{font-size:14px;opacity:.85;font-variant-numeric:tabular-nums;min-width:38px;text-align:right}
+/* live translator */
+.live-tr{position:absolute;inset:0;z-index:4;background:var(--bg);display:flex;flex-direction:column}
+.live-tr .list{background:none}
+.live-tr .bar h2{line-height:1.2}
+.live-tr .again{display:block;margin-top:8px;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid rgb(58 34 48/.2);background:rgb(255 255 255/.55);color:inherit;font-size:15px}
+.trnow{margin:0;padding:10px 14px;background:var(--card);border-top:1px solid var(--line);font-size:18px;max-height:30vh;overflow-y:auto;overflow-wrap:anywhere}
+.trbtns{display:grid;grid-template-columns:1fr 1fr;gap:10px;padding:10px 10px calc(12px + env(safe-area-inset-bottom));background:var(--card)}
+.trbtns button{min-height:84px;border:0;border-radius:18px;font-weight:800;font-size:19px;line-height:1.25;color:var(--sunink);background:var(--bruce)}
+.trbtns button[data-tr=es]{background:var(--pink);color:var(--ink)}
+.trbtns button small{display:block;font-size:14px;font-weight:500}
+.trbtns button:disabled{opacity:.4}
+.trbtns button.on{background:var(--red);color:#fff;animation:pulse 1.2s infinite}
 /* bottom sheet + dialogs */
 .shade{position:absolute;inset:0;background:rgb(58 34 48/.45);display:flex;align-items:flex-end;justify-content:center;z-index:5}
 .sheet{width:100%;max-width:520px;background:var(--card);border-radius:20px 20px 0 0;padding:10px 12px calc(14px + env(safe-area-inset-bottom));display:grid;gap:8px}
@@ -185,6 +197,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
       <span class="chip" id="clockUS"></span>
       <span class="chip" id="clockES"></span>
       <button class="chip count" id="countBtn" type="button">💗 Our next date · Nuestra cita</button>
+      <button class="chip" id="trOpen" type="button" hidden>🗣️ Translator</button>
     </div>
     <button class="flight" id="flight" type="button" hidden aria-label="Arrival countdown, tap to make smaller">
       <div class="t1" id="fl1"></div>
@@ -246,6 +259,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px soli
     </div>
   </div>
 
+  <!-- live translator: talk face to face, nothing here is sent to the chat -->
+  <div class="live-tr" id="trBox" role="dialog" aria-label="Live translator" hidden>
+    <div class="bar"><div class="r1"><h2>🗣️ Translator · Traductor</h2><button class="lockb" id="trClose" type="button">Close · Cerrar</button></div></div>
+    <div class="list" id="trList" aria-live="polite"></div>
+    <p class="trnow" id="trNow" hidden></p>
+    <div class="trbtns"><button type="button" data-tr="en"></button><button type="button" data-tr="es"></button></div>
+  </div>
+
   <div class="viewer" id="viewer" hidden><img id="viewImg" alt="Photo"><button type="button" id="viewX">Close ✕</button></div>
 </section>
 
@@ -293,8 +314,8 @@ async function deriveFromPassword(pw){
 function useSecret(u8){ token = hex(u8.slice(32,64)); unlocked = true; }
 
 /* ---------- translation (Google Translate) ---------- */
-async function translate(text, to){
-  const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=auto&tl=' + to + '&q=' + encodeURIComponent(text);
+async function translate(text, to, from = 'auto'){
+  const u = 'https://translate.googleapis.com/translate_a/single?client=gtx&dt=t&sl=' + from + '&tl=' + to + '&q=' + encodeURIComponent(text);
   const j = await (await fetch(u)).json();
   return { text: (j[0] || []).map(p => p[0]).join(''), from: j[2] || '' };
 }
@@ -372,6 +393,7 @@ function tick(){
   const t = tz => new Date().toLocaleTimeString(es() ? 'es-ES' : 'en-US', {hour:'numeric', minute:'2-digit', timeZone: tz});
   $('clockUS').textContent = '🇺🇸 Bruce ' + t(PEOPLE.Bruce.tz);
   $('clockES').textContent = '🇪🇸 Miryam ' + t(PEOPLE.Miryam.tz);
+  $('trOpen').textContent = es() ? '🗣️ Traductor' : '🗣️ Translator';
   const b = $('countBtn');
   if (!meet){ b.textContent = '💗 ' + (es() ? 'Nuestra próxima cita' : 'Set our next date'); return; }
   const [y,mo,d] = meet.split('-').map(Number);
@@ -1012,6 +1034,136 @@ if (SR){
   };
 }
 
+/* ---------- live translator (face to face) ---------- */
+// Tap your language, talk as long as you like, tap again when done. Pauses never cut you off.
+// The other language is then shown and spoken. Nothing is sent to the chat or saved.
+const TR_MAX_MS = 9 * 60000;
+const trBtns = [...document.querySelectorAll('[data-tr]')];
+let trTalk = null;   // the person talking now: { lang, parts, segs, rec, stopped, error, limit }
+let trRun = 0;       // goes up when the translator closes, so late answers are not spoken
+function trUI(){
+  trBtns.forEach(b => {
+    const en = b.dataset.tr === 'en', on = !!trTalk && trTalk.lang === b.dataset.tr;
+    b.classList.toggle('on', on); b.disabled = !!trTalk && !on;
+    b.textContent = on ? (en ? '✓ Done' : '✓ Listo') : (en ? '🎤 English' : '🎤 Español');
+    const sm = document.createElement('small');
+    sm.textContent = on ? (en ? 'Tap when you finish' : 'Toca al terminar') : (en ? 'Tap and talk' : 'Toca y habla');
+    b.append(sm);
+  });
+}
+function trNow(text){
+  const n = $('trNow'); n.hidden = !text; n.textContent = text; n.scrollTop = n.scrollHeight;
+}
+function trHint(){
+  const p = document.createElement('p'); p.className = 'empty';
+  p.textContent = 'Tap your language, talk, then tap Done. · Toca tu idioma, habla y luego toca Listo.';
+  $('trList').replaceChildren(p);
+}
+// Phones can cut off long speech, so say it one sentence at a time
+function speakAll(text, lang){
+  try {
+    speechSynthesis.cancel();
+    (text.match(/[^.!?…]+[.!?…]*\s*/g) || [text]).forEach(x => {
+      const u = new SpeechSynthesisUtterance(x.trim()); u.lang = lang === 'es' ? 'es-ES' : 'en-US'; speechSynthesis.speak(u);
+    });
+  } catch(e){}
+}
+// Long talks go to the translator in pieces, split between sentences
+async function translateLong(text, to, from){
+  const pieces = [''];
+  for (const x of text.match(/[^.!?…]+[.!?…]*\s*/g) || [text]){
+    if (pieces[pieces.length - 1] && (pieces[pieces.length - 1] + x).length > 1500) pieces.push('');
+    pieces[pieces.length - 1] += x;
+  }
+  const out = [];
+  for (const x of pieces) out.push((await translate(x.trim(), to, from)).text);
+  return out.join(' ');
+}
+async function trAnswer(text, lang){
+  const to = lang === 'es' ? 'en' : 'es', run = trRun, list = $('trList');
+  const el = document.createElement('div'); el.className = 'msg ' + (lang === 'en' ? 'me bruce' : 'them miryam');
+  const big = document.createElement('div'); big.className = 'main';
+  const small = document.createElement('div'); small.className = 'orig'; small.textContent = text;
+  const again = document.createElement('button'); again.type = 'button'; again.className = 'again'; again.hidden = true;
+  el.append(big, small, again);
+  const hint = list.querySelector('.empty'); if (hint) hint.remove();
+  list.append(el);
+  const go = async () => {
+    big.textContent = '…'; again.hidden = true;
+    try {
+      const tr = await translateLong(text, to, lang);
+      if (!tr) throw new Error('empty');
+      big.textContent = tr;
+      again.textContent = to === 'es' ? '🔊 Otra vez' : '🔊 Again';
+      again.onclick = () => { if (!trTalk) speakAll(tr, to); };
+      if (run === trRun && !trTalk) speakAll(tr, to);
+    } catch(e){
+      big.textContent = 'Couldn’t translate. · No se pudo traducir.';
+      again.textContent = '↻ Try again · Reintentar'; again.onclick = go;
+    }
+    again.hidden = false; list.scrollTop = list.scrollHeight;
+  };
+  list.scrollTop = list.scrollHeight;
+  await go();
+}
+function trEnd(k){
+  if (trTalk !== k) return;
+  clearTimeout(k.limit); trTalk = null;
+  if (k.rec){ k.rec.onresult = k.rec.onerror = k.rec.onend = null; try { k.rec.abort(); } catch(e){} }
+  const text = [...k.parts, punctuate(k.segs.join(' '), k.lang)].filter(Boolean).join(' ');
+  trNow(k.error || (text ? '' : k.lang === 'es' ? 'No oí nada. Inténtalo otra vez.' : 'I didn’t hear anything. Try again.'));
+  trUI();
+  if (text) trAnswer(text, k.lang);
+}
+function trListen(k){
+  if (trTalk !== k) return;
+  if (k.stopped) return trEnd(k);
+  const r = k.rec = new SR();
+  r.lang = k.lang === 'es' ? 'es-ES' : 'en-US'; r.interimResults = true; r.continuous = true;
+  r.onresult = e => {
+    k.segs = mergePieces([...e.results].map(x => x[0].transcript));
+    trNow([...k.parts, ...k.segs].join(' '));
+  };
+  r.onerror = e => {
+    if (e.error === 'no-speech' || e.error === 'aborted') return;   // just a pause: keep listening
+    k.stopped = true;
+    k.error = /not-allowed/.test(e.error) ? 'Microphone blocked. Allow it in your browser settings. · Micrófono bloqueado. Permítelo en la configuración.'
+      : 'The microphone stopped working. Try again. · El micrófono dejó de funcionar. Inténtalo otra vez.';
+  };
+  r.onend = () => {
+    // The phone ends a stretch at every pause: keep the words and go on listening until Done is tapped
+    k.parts.push(...[punctuate(k.segs.join(' '), k.lang)].filter(Boolean)); k.segs = []; k.rec = null;
+    if (k.stopped) trEnd(k); else setTimeout(() => trListen(k), 120);
+  };
+  try { r.start(); } catch(e){ k.error = 'The microphone couldn’t start. · No se pudo iniciar el micrófono.'; trEnd(k); }
+}
+function trStop(k){
+  if (trTalk !== k) return;
+  k.stopped = true;
+  if (k.rec) try { k.rec.stop(); } catch(e){}
+  setTimeout(() => trEnd(k), 1500);   // in case the phone never says it stopped
+}
+trBtns.forEach(b => b.onclick = () => {
+  // iPhone only speaks later if speech was first started by a tap
+  try { speechSynthesis.cancel(); speechSynthesis.speak(new SpeechSynthesisUtterance('')); } catch(e){}
+  if (trTalk) return trStop(trTalk);
+  const k = trTalk = { lang: b.dataset.tr, parts: [], segs: [], rec: null, stopped: false, error: '' };
+  k.limit = setTimeout(() => trStop(k), TR_MAX_MS);
+  trNow(k.lang === 'es' ? 'Escuchando… habla con calma' : 'Listening… take your time');
+  trUI(); trListen(k);
+});
+if (SR) $('trOpen').hidden = false;
+$('trOpen').onclick = () => {
+  cancelMic(); if (playing && !playing.audio.paused){ playing.audio.pause(); playing.btn.textContent = '▶'; }
+  trHint(); trNow(''); trUI(); $('trBox').hidden = false;
+};
+$('trClose').onclick = () => {
+  const k = trTalk; trTalk = null; trRun++;
+  if (k){ clearTimeout(k.limit); if (k.rec){ k.rec.onresult = k.rec.onerror = k.rec.onend = null; try { k.rec.abort(); } catch(e){} } }
+  try { speechSynthesis.cancel(); } catch(e){}
+  $('trBox').hidden = true; $('trList').textContent = '';
+};
+
 /* ---------- sending ---------- */
 ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; });
 ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && window.matchMedia('(pointer:fine)').matches){ e.preventDefault(); $('compose').requestSubmit(); } });
@@ -1134,12 +1286,12 @@ $('recSend').onclick = async () => {
 
 /* ---------- stay up to date ---------- */
 // When a new version is uploaded to GitHub, the chat reloads itself (only when you're not in the middle of something).
-const BUILD = '2026-12-14a';
+const BUILD = '2026-12-31a';
 async function checkForUpdate(){
   try {
     const v = (await (await fetch('version.txt?t=' + Date.now(), { cache: 'no-store' })).text()).trim();
     if (!v || v === BUILD) return;
-    const busyNow = ta.value.trim() || pendingPhoto || recorder && recorder.state === 'recording' || !$('recBar').hidden || sending > 0 || playing;
+    const busyNow = ta.value.trim() || pendingPhoto || recorder && recorder.state === 'recording' || !$('recBar').hidden || sending > 0 || playing || !$('trBox').hidden;
     if (busyNow){ setTimeout(checkForUpdate, 30000); return; }
     location.reload();
   } catch(e){}
